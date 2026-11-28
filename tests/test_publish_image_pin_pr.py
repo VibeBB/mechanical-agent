@@ -259,14 +259,14 @@ def test_unexpected_required_check_error_fails_with_stderr(
     assert calls.read_text(encoding="utf-8").count("pr checks ") == 1
 
 
-def test_publish_workflow_uses_pin_helper_and_sbom_guard() -> None:
+def test_publisher_keeps_sbom_guard_without_a_pin_pr() -> None:
     root = Path(__file__).parents[1]
     workflows = list((root / ".github/workflows").glob("publish-*-images.yml"))
     assert len(workflows) == 1
     workflow = workflows[0].read_text(encoding="utf-8")
     helper = (root / "scripts/publish_image_pin_pr.sh").read_text(encoding="utf-8")
 
-    assert "scripts/publish_image_pin_pr.sh" in workflow
+    assert "scripts/publish_image_pin_pr.sh" not in workflow
     assert "timeout-minutes: 120" in workflow
     assert "REQUIRED_WAIT_ATTEMPTS=" in helper and ":-60}" in helper
     assert "REQUIRED_WAIT_SECONDS=" in helper and ":-15}" in helper

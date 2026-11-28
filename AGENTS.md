@@ -169,32 +169,12 @@ Shared workflows are canonical across the family; change all 11 copies together 
 
 ## CI/CD
 
-Digest-lock PRs use `scripts/publish_image_pin_pr.sh`: the publisher
-dispatches `ci.yml` and `workflow-lint.yml` on the lock branch, then polls
-the authoritative required-check set for up to 15 minutes. Non-required
-failures do not block publishing; a concluded required-check failure or a PR
-closed without merge fails the job. A PR merged externally triggers the
-existing post-merge main workflows. If required checks are still pending at
-the deadline, the publisher arms squash auto-merge with branch deletion and
-exits successfully.
+Human-created stable tags on main trigger releases. The protected
+`production` job publishes a signed pair manifest for both image digests.
+The image publisher runs Trivy and SPDX SBOM gates and attests the server's
+exact tools base; skipping the tools build does not produce a release
+candidate. Dry runs build and gate local images without publishing.
+Development locks remain in use for repository checkouts.
 
-The release bump-version state machine lives in `scripts/release_bump.sh`
-(the workflow step is a thin wrapper) and is covered by
-`tests/test_release_bump.py`, which exercises it against a stubbed `gh` and
-local git remotes. `release.yml`'s `dry_run` input rehearses the release:
-version arithmetic and tag checks run and downstream jobs still execute,
-but nothing is committed, pushed, tagged, or released.
-
-`publish-mech-images.yml` accepts a `dry_run` dispatch input that rehearses
-the publish: the images build into the local daemon (`push: false`,
-`load: true`; the SDK server build gets `--load` instead of `--push`) and
-the Trivy gates, SBOM chain, measurements, and smoke checks still run
-against the local tags, but nothing is pushed, `:latest` is not promoted,
-no attestation is stored, the digest-lock PR is not opened, no post-merge
-workflow is dispatched, and no SARIF reaches code scanning.
-
-SPDX SBOM generation prefers registry pulls (the local daemon under
-`dry_run`), uses runner temporary storage, and disables file metadata. The
-attested SBOM is package-level SPDX 2.3; file entries and relationships
-involving files are omitted to stay below 16 MiB. The full Syft SBOM is
-attached to the workflow run as a 90-day artifact.
+Full SPDX SBOMs are workflow artifacts retained for 90 days. The attested
+package-level SPDX 2.3 SBOMs omit file metadata and must remain below 16 MiB.

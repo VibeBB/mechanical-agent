@@ -64,18 +64,9 @@ idempotent: the same brief produces the same artifacts (sha256 in
 
 `docker/mech-tools.Dockerfile` builds the deterministic core image; the
 publish workflow also builds `mech-server` (OpenHands agent-server target
-`source` on top of the tools image). Both are published to GHCR:
-
-- `ghcr.io/<owner>/mech-tools:<sha>-tools` (immutable) + `:latest`
-- `ghcr.io/<owner>/mech-server:<sha>-latest-source` + `:latest`
-
-Only the immutable per-sha tags are pushed at build time. The `:latest`
-tags are promoted with `docker buildx imagetools create` (a server-side
-manifest copy, so provenance/SBOM attestations keep referencing the same
-digest) only after the Trivy fixable-CVE gates and the tools smoke check
-pass — a gate failure leaves the previous good `:latest` untouched.
-`workflow_dispatch` is additionally restricted to `refs/heads/main` so a
-manual run cannot sign and push images from an arbitrary ref.
+`source` on top of the tools image). The publisher produces digest-addressable candidates in GHCR. For a
+supported tools/server pair, use the signed release manifest described in
+[Releasing](#releasing).
 
 The tools image installs `librsvg2-bin` (unpinned Debian 13 apt) for
 `mech_render` / `python -m mech render`, which turns an exported `.dxf`
@@ -88,26 +79,10 @@ baseline JSON records `{image, image_sha256}`, a readable one reports
 follow the shared `review-visual-<slug>.advisory.json` contract
 (`src/mech/advisory.py`, ADR-0005).
 
-`docker/image-digests.json` is the digest lock. It is written only by
-`publish-mech-images.yml` (main pushes under `docker/`, `src/`,
-`plugins/mech/`, `examples/`, `pyproject.toml`/`uv.lock`, changes to the
-publish workflow or lock scripts, or manual dispatch); the workflow opens a
-  lock-update PR, dispatches and waits for `ci.yml` and
-  `workflow-lint.yml` on the bot branch, and merges.
-Do not commit placeholder entries — `scripts/print_locked_image.py` rejects
-placeholder digests. The same `mech_tools` entry ships inside the plugin at
-`plugins/mech/skills/mech-workflow/tools-image.json` (rewritten by the same
-workflow) so an installed plugin resolves the pinned tools image without the
-extension cache — `mech_launcher.py` checks `<plugin>/tools-image.json`,
-then `<plugin>/skills/*/tools-image.json`, then
-`docker/image-digests.json`.
-
-The `mech_tools` image build publishes a GitHub build-provenance attestation;
-its URL is stored alongside the digest in both tools lock files. The locked
-image check verifies available provenance against
-`.github/workflows/publish-mech-images.yml`. Older pins without an attestation
-emit a warning and continue. The `mech_server` digest is separate and is not
-covered by this tools-image provenance check (ADR-0006).
+Development uses the checked-in `docker/image-digests.json` lock and its
+mirrored plugin tools lock. The locked-image check verifies tools provenance
+against the publisher workflow. The signed release manifest is independent
+of these development pins.
 
 The tools container runs as the host uid, whose home does not exist inside
 the image: the launcher pins `HOME`/`TMPDIR`/`XDG_*` to `/tmp` instead of
@@ -146,14 +121,12 @@ Local build and run instructions live in `docker/README.md`.
   `scripts/digest_lock_sweep.sh` under pytest; a failed dispatch fails the
   job. The job checks out the repo only to run that script, behind a
   GitHub-API-only egress allowlist.
-- `publish-mech-images.yml` — builds and publishes the GHCR images, attests
-  the tools image, and updates the digest lock via a self-merging PR (see
-  "Container images"). The four Trivy scans share the weekly `cache-trivy-`
+- `publish-mech-images.yml` — builds and gates the GHCR image candidates,
+  attests their SBOMs, and binds the server to the tools digest. The four
+  Trivy scans share the weekly `cache-trivy-`
   vulnerability-DB entry restored read-only (`lookup-only` — saved by the
   weekly audit); a failed SARIF gate renders the fixable HIGH/CRITICAL
-  findings into the run summary via `scripts/trivy_gate_summary.py`. The
-  pin-PR helper skips a manual dispatch when a pull_request run already
-  covers the same head SHA.
+  findings into the run summary via `scripts/trivy_gate_summary.py`.
 - `locked-image-check.yml` — weekly + post-publish smoke of the locked
   image (see "Container images"); main pushes trigger it only when a lock
   file changed, since the post-publish dispatch and weekly sweep already
@@ -175,41 +148,52 @@ Local build and run instructions live in `docker/README.md`.
 
 Every `uses:` is pinned to a 40-char SHA with a `# vX.Y.Z` comment;
 checkout uses `persist-credentials: false` except the release bump job and
-the image publish job (the lock-update PR needs push credentials).
+jobs that push repository branches.
 
 ## Releasing
 
-`.github/workflows/release.yml` is `workflow_dispatch` only:
+A human maintainer creates an unsigned `vX.Y.Z` tag on main after the
+version PR merges. The tag must match the version files. Release reruns
+refuse to change an existing GitHub Release, including a draft.
 
-1. `bump-version` runs `scripts/bump_version.py` (`--bump patch|minor|major`
-   or `--set X.Y.Z`), updates `plugins/mech/.plugin/plugin.json`,
-   `pyproject.toml`, `plugins/mech/skills/*/SKILL.md`, `uv.lock`, commits to
-   main, and refuses if the tag
-   already exists. With `version=` equal to current it skips the commit and
-   releases current HEAD.
-2. `verify` re-runs CI at the bumped SHA.
-3. `release` zips `plugins/mech` and creates `vX.Y.Z` with generated notes.
+The publisher builds the tools image and the server from that exact tools
+digest. After their gates pass, the publisher attests the pairing against
+the final server digest. A run with `skip_tools` never attests a release
+candidate. The protected `production` job revalidates both digests and
+publishes `mech-image-pair.json` with its signed bundle in the GitHub Release.
+Registry tag updates are separate operations, so only the verified Release
+manifest—not an individual registry tag—establishes a matched pair.
 
-Update `CHANGELOG.md` in the release PR before dispatching.
+For a versioned install, resolve the Release metadata and use the two
+returned digest references. From a trusted checkout of the version tag
+(with GitHub CLI installed), run:
 
-`dry_run: true` rehearses the flow: `bump-version` validates the version
-arithmetic and tag availability against HEAD without committing, pushing,
-or opening the bump PR; `verify`, `install-smoke`, and the zip build run
-on that SHA; the tag and `gh release create` steps are skipped. Use it to
-exercise the pipeline before the first real release — the version-bump
-fallback-PR path is the one piece a dry run still cannot reach (it ends in
-a merge to main). The bump-version state machine — version resolution,
-tag check, direct push, and the self-approving + dispatched-checks +
-auto-merge fallback PR — lives in `scripts/release_bump.sh` (the workflow
-step is a thin wrapper) and is covered by `tests/test_release_bump.py`
-(stubbed `gh`, local git remotes).
+```bash
+PYTHONPATH=plugins/mech/scripts python3 - <<'PY'
+import subprocess
+from pathlib import Path
 
-`publish-mech-images.yml` accepts a `dry_run` dispatch input that rehearses
-the publish: the tools and server images build into the local daemon and
-the Trivy gates, SBOM chain, measurements, and smoke checks still run
-against them, but nothing is pushed, promoted (`:latest` and the mutable
-`-latest-source` tags), attested, locked, or dispatched, and no SARIF
-reaches code scanning. The run summary lists every skipped step.
+from mech_release_image import resolve
+
+pair = resolve(Path("plugins/mech/.plugin/plugin.json"))
+head = subprocess.check_output(["git", "rev-parse", "HEAD"], encoding="utf-8").strip()
+if pair.commit != head:
+    raise SystemExit("release metadata does not match this checkout")
+print(pair.tools)
+print(pair.server)
+PY
+```
+
+Use this same read-only command if post-publication verification fails;
+never modify an existing Release to retry. Installed launchers verify the
+signed manifest before obtaining the tools image. Without release assets,
+default-branch and legacy installs can use the checked-in lock only when
+the tag does not carry the release verifier. A missing bundle, signature
+failure or other verification error stops the install; it does not select a
+different image. Repository checkouts retain their development locks.
+
+The image publish workflow supports a `dry_run` dispatch: it builds and
+checks local images without registry writes, attestations or SARIF uploads.
 
 ## Dependency updates
 
@@ -457,16 +441,6 @@ hash-locked family-canonical workflows (`pr-branch-cleanup.yml`,
 `main-ci-failure-issue.yml`) carry it only once the family canon adds it —
 shared files must stay byte-identical across the sibling repos.
 
-## Digest-lock PR verification
-
-The publisher dispatches `ci.yml` and `workflow-lint.yml` on the lock branch, then polls the authoritative required-check set for up to 15 minutes. Non-required failures do not block publishing; a concluded required-check failure or a PR closed without merge fails the job. A PR merged externally triggers the existing post-merge main workflows without waiting for their results. If required checks remain pending at the deadline, the publisher arms squash auto-merge with branch deletion and exits successfully so branch protection can complete the merge.
-
-SPDX generation prefers the GHCR registry source, writes temporary data under
-the runner's temporary directory, and disables file metadata. The publisher
-removes file entries and relationships involving files to produce the
-package-level SPDX-2.3 SBOM. A guard reports disk space and the attested SBOM
-size after transformation and fails above 16 MiB; the full Syft SBOM is
-uploaded as a 90-day workflow-run artifact.
 
 ## Python canary promotion policy
 

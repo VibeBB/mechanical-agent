@@ -6,6 +6,7 @@ on:
     paths:
       - "docker/**"
       - ".dockerignore"
+      - ".trivyignore"
       - "src/**"
       - "plugins/mech/**"
       - "examples/**"
@@ -15,13 +16,9 @@ on:
       - "scripts/measure_image_tools.py"
       - "scripts/print_locked_image.py"
       - "scripts/pull_locked_image.py"
-      - "scripts/update_image_digest_lock.py"
       - ".github/workflows/publish-mech-images.yml"
-      - "scripts/publish_image_pin_pr.sh"
       - "scripts/package_level_sbom.py"
       - "!docker/image-digests.json"
-      # The plugin pin is written by this workflow itself; exclude it so a
-      # merged pin PR does not trigger another publish.
       - "!plugins/mech/skills/mech-workflow/tools-image.json"
       - "!docker/README.md"
   pull_request:
@@ -30,6 +27,7 @@ on:
     paths:
       - "docker/**"
       - ".dockerignore"
+      - ".trivyignore"
       - "src/**"
       - "plugins/mech/**"
       - "examples/**"
@@ -39,13 +37,9 @@ on:
       - "scripts/measure_image_tools.py"
       - "scripts/print_locked_image.py"
       - "scripts/pull_locked_image.py"
-      - "scripts/update_image_digest_lock.py"
       - ".github/workflows/publish-mech-images.yml"
-      - "scripts/publish_image_pin_pr.sh"
       - "scripts/package_level_sbom.py"
       - "!docker/image-digests.json"
-      # The plugin pin is written by this workflow itself; exclude it so a
-      # merged pin PR does not trigger another publish.
       - "!plugins/mech/skills/mech-workflow/tools-image.json"
       - "!docker/README.md"
   workflow_dispatch:
@@ -56,7 +50,7 @@ on:
         default: false
         type: boolean
       dry_run:
-        description: "Rehearse the publish: build and gate the images locally, but skip the registry push, :latest promotion, attestations, SARIF upload, the digest-lock PR, and post-merge dispatches"
+        description: "Rehearse the build and gates locally without publishing images or attestations"
         required: false
         default: false
         type: boolean
@@ -76,18 +70,16 @@ jobs:
     # must never build/sign/push images from a non-main ref; pull_request
     # runs are the dry-run rehearsal — every irreversible step is gated off.
     if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
-    # actions approves approval-gated runs and dispatches the lock-branch and
-    # post-merge checks; contents pushes the lock branch; packages pushes the
-    # ghcr.io images; pull-requests opens and merges the digest-lock PR.
+
+
+
     permissions:
-      actions: write
+      contents: read
       id-token: write # OIDC for build-provenance attestation
       attestations: write # stores the attestation
       artifact-metadata: write # creates the attestation storage record
       security-events: write # uploads the Trivy SARIF scans to code scanning
-      contents: write
       packages: write
-      pull-requests: write
     steps:
       - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
@@ -95,7 +87,7 @@ jobs:
           disable-telemetry: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.14"
@@ -150,8 +142,7 @@ jobs:
           push: ${{ (inputs.dry_run != true && github.event_name != 'pull_request') }}
           load: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') }}
           # Only the immutable per-sha tag is pushed at build time; the
-          # mutable :latest tag is promoted after every gate below passes,
-          # so a failed scan never serves a new :latest.
+
           tags: |
             ghcr.io/${{ env.IMAGE_OWNER }}/mech-tools:${{ github.sha }}-tools
           cache-from: type=gha
@@ -185,9 +176,9 @@ jobs:
             TOOLS_TAG="${SOURCE_SHA}-tools"
           fi
           printf 'TOOLS_REF=%s\nTOOLS_DIGEST=%s\nTOOLS_TAG=%s\n' "$TOOLS_REF" "${TOOLS_DIGEST:-${TOOLS_REF##*@}}" "$TOOLS_TAG" >> "$GITHUB_ENV"
-      # Attestation only needs the pushed digest: run it as a background
-      # step overlapping every post-build leg and join it before the
-      # digest-lock update that reads its attestation-url output.
+
+
+
       - name: Attest tools image provenance
         id: attest
         if: inputs.skip_tools != true && (inputs.dry_run != true && github.event_name != 'pull_request')
@@ -266,9 +257,6 @@ jobs:
         env:
           SDK_SHA: ${{ github.sha }}
           DRY_RUN: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') }}
-          # No CUSTOM_TAGS: the mutable tags (<sha>-latest-source and
-          # main-latest-source) are promoted after every gate below passes,
-          # so a failed scan never serves a new mutable tag.
         run: |
           set -euo pipefail
           # dry_run loads the server image into the local daemon instead
@@ -448,9 +436,9 @@ jobs:
           if sbom.get("spdxVersion") != "SPDX-2.3":
               raise SystemExit("tools SBOM must use SPDX-2.3")
           PY
-      # The SBOM attestation needs only the packaged SPDX file: run it as
-      # a background step and join it with the provenance attestation
-      # before the digest-lock update that reads both outputs.
+
+
+
       - name: Attest tools SBOM
         if: inputs.skip_tools != true && (inputs.dry_run != true && github.event_name != 'pull_request')
         id: attest_sbom
@@ -568,8 +556,72 @@ jobs:
           name: mech-server-trivy
           path: trivy-mech-server-report.json
           retention-days: 90
+      - name: Generate server SPDX SBOM
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        env:
+          SYFT_SOURCE_IMAGE_DEFAULT_PULL_SOURCE: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') && 'docker' || 'registry' }}
+          TMPDIR: ${{ runner.temp }}
+          SYFT_FILE_METADATA_SELECTION: none
+        with:
+          image: ${{ env.SERVER_REF }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/mech-server.full.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Package and validate server SPDX SBOM
+        run: |
+          python3 scripts/package_level_sbom.py \
+            "$RUNNER_TEMP/mech-server.full.spdx.json" "$RUNNER_TEMP/mech-server.spdx.json"
+          test "$(stat -c%s "$RUNNER_TEMP/mech-server.spdx.json")" -le 16777216
+          jq -e '.spdxVersion == "SPDX-2.3"' "$RUNNER_TEMP/mech-server.spdx.json" >/dev/null
+      - name: Attest server SBOM
+        if: inputs.dry_run != true && github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/vibebb/mech-server
+          subject-digest: ${{ env.SERVER_DIGEST }}
+          sbom-path: ${{ runner.temp }}/mech-server.spdx.json
+          push-to-registry: true
+      - name: Upload full server SPDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mech-server-spdx-sbom
+          path: ${{ runner.temp }}/mech-server.full.spdx.json
+          retention-days: 90
+          if-no-files-found: error
       - name: Wait for attestations
         wait: [attest, attest_sbom]
+      - name: Tag the gated server candidate by source commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.skip_tools != true
+        run: |
+          server="ghcr.io/${IMAGE_OWNER}/mech-server"
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$server:${SOURCE_SHA}-server" "$SERVER_REF"
+          test "$(docker buildx imagetools inspect "$server:${SOURCE_SHA}-server" \
+            --format '{{.Manifest.Digest}}')" = "$SERVER_DIGEST"
+      - name: Write gated image pair predicate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.skip_tools != true
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "mech-image-pair.json"
+          path.write_text(
+              json.dumps({"tools": os.environ["TOOLS_REF"], "source": os.environ["SOURCE_SHA"]}),
+              encoding="utf-8",
+          )
+          PY
+      - name: Attest gated server with the exact tools base
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.skip_tools != true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/vibebb/mech-server
+          subject-digest: ${{ env.SERVER_DIGEST }}
+          predicate-type: https://vibebb.org/attestations/image-pair/v1
+          predicate-path: ${{ runner.temp }}/mech-image-pair.json
+          push-to-registry: true
       - name: Record published image summary
         env:
           SKIP_TOOLS: ${{ inputs.skip_tools }}
@@ -588,117 +640,6 @@ jobs:
             echo "- **server tag**: \`$SERVER_TAG\`"
             echo "- **workflow run**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Promote :latest
-        # Every gate above passed: point the mutable tags at the attested
-        # digests. imagetools create copies the manifest server-side — no
-        # re-push — so the provenance and SBOM attestations keep
-        # referencing the same digest.
-        if: (inputs.dry_run != true && github.event_name != 'pull_request')
-        env:
-          SKIP_TOOLS: ${{ inputs.skip_tools }}
-        run: |
-          set -euo pipefail
-          if [ "$SKIP_TOOLS" != true ]; then
-            docker buildx imagetools create \
-              --tag "ghcr.io/${IMAGE_OWNER}/mech-tools:latest" \
-              "$TOOLS_REF"
-          fi
-          docker buildx imagetools create \
-            --tag "ghcr.io/${IMAGE_OWNER}/mech-server:latest" \
-            --tag "ghcr.io/${IMAGE_OWNER}/mech-server:${SOURCE_SHA}-latest-source" \
-            --tag "ghcr.io/${IMAGE_OWNER}/mech-server:main-latest-source" \
-            "ghcr.io/${IMAGE_OWNER}/mech-server@${SERVER_DIGEST}"
-      - name: Update digest lock and merge PR
-        # dry_run stops at the summary: no lock PR, no post-merge dispatches.
-        if: (inputs.dry_run != true && github.event_name != 'pull_request')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
-          SBOM_ATTESTATION_URL: ${{ steps.attest_sbom.outputs.attestation-url }}
-          SKIP_TOOLS: ${{ inputs.skip_tools }}
-        run: |
-          set -euo pipefail
-          retry() {
-            # Transient GitHub API/server errors (HTTP 5xx, TLS resets,
-            # truncated responses) should not hard-fail a multi-minute
-            # publish: retry gh/git calls with backoff before giving up.
-            local attempt
-            for attempt in 1 2 3 4 5; do
-              "$@" && return 0
-              sleep $((attempt * 10))
-            done
-            return 1
-          }
-          published_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          workflow_run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          # The lock branch starts from the current main tip, not from the published
-          # source commit, so the PR stays mergeable when main moved during the build.
-          git fetch -q origin main
-          base_sha=$(git rev-parse origin/main)
-          branch="bot/update-image-digests-${SERVER_DIGEST#sha256:}"
-          branch="${branch:0:70}"
-          git switch -q -c "$branch" "$base_sha"
-          if [ "${SKIP_TOOLS:-false}" != true ]; then
-            uv run python scripts/update_image_digest_lock.py --lock docker/image-digests.json \
-              --entry mech_tools --image "ghcr.io/${IMAGE_OWNER}/mech-tools" \
-              --tag "$TOOLS_TAG" --digest "$TOOLS_DIGEST" --published-at "$published_at" \
-              --workflow-run "$workflow_run" --dockerfile docker/mech-tools.Dockerfile \
-              --tools-json "$RUNNER_TEMP/mech-tools.json" \
-              --attestation "$ATTESTATION_URL" \
-              --sbom-attestation "$SBOM_ATTESTATION_URL"
-          fi
-          uv run python scripts/update_image_digest_lock.py --lock docker/image-digests.json \
-            --entry mech_server --image "ghcr.io/${IMAGE_OWNER}/mech-server" \
-            --tag "$SERVER_TAG" --digest "$SERVER_DIGEST" --published-at "$published_at" \
-            --workflow-run "$workflow_run" --dockerfile "sdk:openhands-agent-server/v${SDK_VERSION}" \
-            --tools-json "$RUNNER_TEMP/mech-server.json"
-          # Ship the same pin inside the plugin so an installed plugin can
-          # resolve the tools image without the extension cache (the
-          # launcher reads <plugin>/skills/*/tools-image.json first).
-          python3 - <<'PY'
-          import json
-
-          entry = json.load(open("docker/image-digests.json"))["mech_tools"]
-          pin = "plugins/mech/skills/mech-workflow/tools-image.json"
-          with open(pin, "w", encoding="utf-8") as out:
-              json.dump(entry, out, indent=2)
-              out.write("\n")
-          PY
-          # status --porcelain (not diff --quiet) so a still-untracked lock
-          # file on the very first publish is detected as a change too.
-          if [ -z "$(git status --porcelain -- docker/image-digests.json plugins/mech/skills/mech-workflow/tools-image.json)" ]; then
-            echo "Image digest lock is unchanged; no pull request is needed."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docker/image-digests.json plugins/mech/skills/mech-workflow/tools-image.json
-          git commit -m "Update mech image digest lock"
-          retry git push --set-upstream origin "$branch"
-          if [ "${SKIP_TOOLS:-false}" = true ]; then
-            tools_line="tools: locked image (not rebuilt)"
-          else
-            tools_line="tools: ${TOOLS_REF}"
-          fi
-          body=$(printf '%s\n' \
-            "The publish workflow updated the mech image digest lock." \
-            "" \
-            "$tools_line" \
-            "server: ghcr.io/${IMAGE_OWNER}/mech-server@${SERVER_DIGEST}" \
-            "workflow run: ${workflow_run}")
-          # A stale bot PR from an earlier publish is superseded by this
-          # run's digest: close it and delete its branch so it cannot
-          # linger for manual review.
-          for old_pr in $(retry gh pr list --repo "$GITHUB_REPOSITORY" --state open \
-            --json number,headRefName --jq '.[] | select(.headRefName | startswith("bot/update")) | .number' || true); do
-            retry gh pr close "$old_pr" --repo "$GITHUB_REPOSITORY" \
-              --comment "Superseded by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-              --delete-branch || true
-          done
-          pr_url=$(retry gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-            --title "Update mech image digest lock" --body "$body")
-          echo "pin PR: $pr_url" >> "$GITHUB_STEP_SUMMARY"
-          bash scripts/publish_image_pin_pr.sh "$pr_url" "$branch" "" "ci.yml locked-image-check.yml"
       - name: Upload tools Trivy SARIF
         # A rehearsal must not file code-scanning alerts.
         if: always() && (inputs.dry_run != true && github.event_name != 'pull_request') && inputs.skip_tools != true && hashFiles('trivy-mech-tools.sarif') != ''
@@ -723,6 +664,4 @@ jobs:
             echo "- registry push of the tools and server image tags"
             echo "- SARIF uploads to code scanning"
             echo "- provenance and SBOM attestations"
-            echo "- :latest promotion (tools and server mutable tags)"
-            echo "- digest-lock pull request and post-merge dispatches"
           } >> "$GITHUB_STEP_SUMMARY"

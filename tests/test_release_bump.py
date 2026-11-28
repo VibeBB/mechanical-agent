@@ -347,11 +347,11 @@ def test_pr_fallback_fails_when_dispatched_checks_fail(
     assert "--auto --squash --delete-branch" not in call_log
 
 
-def test_release_workflow_delegates_bump_to_script() -> None:
+def test_release_workflow_uses_a_preexisting_tag() -> None:
     workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     script = SCRIPT.read_text(encoding="utf-8")
-    assert "bash scripts/release_bump.sh" in workflow
-    # The state machine lives in the script; the step stays a thin wrapper.
+    assert "bash scripts/release_bump.sh" not in workflow
+    assert 'gh release create "$GITHUB_REF_NAME" --verify-tag' in workflow
     assert "gh pr create" not in workflow
     assert "git ls-remote" not in workflow
     # The repo-specific paths now live in the script.
