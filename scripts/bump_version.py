@@ -1,7 +1,8 @@
 """Bump the mech plugin version across every version-bearing file.
 
-Updates plugins/mech/.plugin/plugin.json, pyproject.toml, the SKILL.md
-frontmatter lines and the mech-agent package entry in uv.lock. Fails closed
+Updates plugins/mech/.plugin/plugin.json, pyproject.toml, the package
+version, SKILL.md frontmatter lines and the mech-agent package entry in
+uv.lock. Fails closed
 if the source files disagree on the current version.
 """
 
@@ -17,6 +18,7 @@ SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 VERSION_FILES = [
     "plugins/mech/.plugin/plugin.json",
     "pyproject.toml",
+    "src/mech/__init__.py",
     "plugins/mech/skills/mech-brief-rules/SKILL.md",
     "plugins/mech/skills/mech-brief/SKILL.md",
     "plugins/mech/skills/mech-dfm/SKILL.md",
@@ -30,6 +32,7 @@ VERSION_FILES = [
 _PATTERNS = {
     "plugins/mech/.plugin/plugin.json": re.compile(r'"version":\s*"([^"]+)"'),
     "pyproject.toml": re.compile(r'(?m)^version = "([^"]+)"'),
+    "src/mech/__init__.py": re.compile(r'(?m)^__version__ = "([^"]+)"'),
     "plugins/mech/skills/mech-brief-rules/SKILL.md": re.compile(r"(?m)^version: (.+)$"),
     "plugins/mech/skills/mech-brief/SKILL.md": re.compile(r"(?m)^version: (.+)$"),
     "plugins/mech/skills/mech-dfm/SKILL.md": re.compile(r"(?m)^version: (.+)$"),

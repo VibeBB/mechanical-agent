@@ -1,3 +1,3 @@
 """Deterministic mechanical-design core for the mech OpenHands plugin."""
 
-__version__ = "0.1.0"
+__version__ = "1.2.0"
