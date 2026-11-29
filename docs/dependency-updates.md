@@ -112,7 +112,7 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 + 3.15 canary | pyproject `requires-python` |
 | zizmor | `1.31.1` (sha256-verified wheel pin, no longer a uvx pin) | `workflow-lint.yml` |
 | actionlint | `1.7.12` (sha256-verified release tarball) | `workflow-lint.yml` |
-| trivy | `v0.76.0` (`version:` input on `aquasecurity/trivy-action` + `aquasecurity/setup-trivy`) | `publish-mech-images.yml`, `container-audit.yml` |
+| trivy | `v0.76.2` (`version:` input on `aquasecurity/trivy-action` + `aquasecurity/setup-trivy`) | `publish-mech-images.yml`, `container-audit.yml` |
 
 ## GitHub Actions pins
 
