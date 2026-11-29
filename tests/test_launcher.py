@@ -163,7 +163,10 @@ def test_homes_includes_real_pw_dir() -> None:
     assert Path(_pwd.getpwuid(os.getuid()).pw_dir) in homes
 
 
-def test_main_mcp_server_argv_is_module_string(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("release_verified", [False, True])
+def test_main_mcp_server_argv_is_module_string(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, release_verified: bool
+) -> None:
     """`mcp_server` must exec `python -m mech.mcp_server`; every argv entry is a str."""
     module = _load_launcher()
     captured: list[list[str]] = []
@@ -171,11 +174,18 @@ def test_main_mcp_server_argv_is_module_string(monkeypatch: pytest.MonkeyPatch) 
     def fake_execvp(file: str, args: list[str]) -> None:
         captured.append([file, *args])
 
-    def fake_ensure_image(_root: Path, *, pull: bool = True) -> str:
-        return "img@sha256:abc"
+    def fake_ensure_image(_root: Path, *, pull: bool = True) -> dict[str, str | bool | None]:
+        return {
+            "ref": "img@sha256:abc",
+            "image": "img",
+            "digest": "sha256:abc",
+            "attestation": None,
+            "release_verified": release_verified,
+        }
 
-    def fake_resolve_source(_root: Path) -> Path | None:
-        return None
+    def fake_resolve_source(_root: Path) -> Path:
+        assert not release_verified
+        return tmp_path
 
     monkeypatch.setattr(module, "_ensure_image", fake_ensure_image)
     monkeypatch.setattr(module, "resolve_source", fake_resolve_source)
@@ -186,6 +196,7 @@ def test_main_mcp_server_argv_is_module_string(monkeypatch: pytest.MonkeyPatch) 
     argv = captured[0]
     assert argv[0] == "docker"
     assert all(isinstance(arg, str) for arg in argv)
+    assert (f"{tmp_path}:/plugin-src:ro" in argv) is not release_verified
     assert argv[-4:] == ["python", "-m", "mech.mcp_server", "--extra"]
 
 

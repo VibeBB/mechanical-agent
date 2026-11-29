@@ -197,8 +197,10 @@ archive under `~/.cache/vibebb/verified-releases/VibeBB/mechanical-agent/` and r
 
 Once a public Release exists for a tag carrying the verifier, both assets
 are required. Partial assets, signature failures, and other lookup or
-verification errors still stop resolution. Repository checkouts retain
-their development locks.
+verification errors still stop resolution. Verified releases run the
+package built into the image and do not mount a local or cached source
+overlay. Development locks and explicit Docker image overrides retain
+their existing source resolution.
 
 The image publish workflow supports a `dry_run` dispatch: it builds and
 checks local images without registry writes, attestations or SARIF uploads.

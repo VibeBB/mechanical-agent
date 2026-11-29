@@ -340,8 +340,8 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         raise RuntimeError(f"attestation verification failed for {pin['image']}@{pin['digest']}")
 
 
-def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> str:
-    """Resolve the pinned tools image ref; fail when none is available.
+def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> ImagePin:
+    """Resolve the pinned tools image; fail when none is available.
 
     ``pull=False`` reports a missing local image without pulling it — the
     SessionStart doctor hook (--warn) must stay lightweight."""
@@ -384,7 +384,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             f"docker image inspect timed out after {_INSPECT_TIMEOUT_S} seconds"
         ) from exc
     if inspect_result.returncode == 0:
-        return ref
+        return pin
     if not pull:
         raise RuntimeError(
             f"mech tools image {ref} not pulled locally; run 'mech_launcher.py prewarm' to fetch it"
@@ -402,7 +402,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"docker pull timed out after {_PULL_TIMEOUT_S} seconds") from exc
     if pull_result.returncode == 0:
-        return ref
+        return pin
     raise RuntimeError(f"mech tools image {ref} not present locally and pull failed")
 
 
@@ -499,16 +499,17 @@ def main() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
     try:
         if argv[0] == "prewarm":
-            image = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
+            pin = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
         else:
-            image = _ensure_image(plugin_root, pull="--warn" not in argv)
+            pin = _ensure_image(plugin_root, pull="--warn" not in argv)
     except RuntimeError as exc:
         return _warn_or_die(str(exc), argv)
+    image = pin["ref"]
     if argv[0] == "prewarm":
         print(f"mech_launcher: tools image ready: {image}")
         return 0
 
-    source = resolve_source(plugin_root)
+    source = None if pin.get("release_verified") else resolve_source(plugin_root)
     if argv[0] in _MODULES:
         inner = ["python", "-m", _MODULES[argv[0]], *argv[1:]]
     else:
