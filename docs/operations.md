@@ -483,9 +483,9 @@ here so audits do not re-flag them:
   documented floor under these trade-offs, not a gap to chase.
 - The Dependency graph must stay enabled for `dependency-review.yml` to
   evaluate pull requests.
-- `release.yml` is dispatch-only; run it once with `dry_run=true` before
-  the first real release to rehearse bump, verify, and install-smoke
-  without creating a GitHub release.
+- To rehearse the image gates, dispatch `publish-mech-images.yml` with
+  `dry_run=true`. That run does not attest a candidate or publish a Release.
+  For a real Release, wait for the attested pair on main before tagging.
 
 ## Dependency update sweep procedure
 
