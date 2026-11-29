@@ -525,3 +525,9 @@ When sweeping dependencies to latest releases:
   `docker` driver for the server image build so the `--load`-built tools
   tag resolves from the local daemon; real publishes keep the
   docker-container driver for `--push`/multi-arch.
+
+- 2026-11-29: Dependency sweep. sdk/tools `==1.63.1` -> `==1.64.1`, uv `==0.13.9`
+  -> `==0.13.10`, zizmor `1.32.0` -> `1.33.1`, codeql-action v4.39.5,
+  anchore/sbom-action v0.24.4 where used. Repo-specific updates: pydantic lock 2.14.3 -> 2.14.4; packaging 26.3 -> 26.4.
+  Full changelog review:
+  [SDK v1.64.1 feature evaluation](research/sdk-v1.64.1-feature-evaluation.md).

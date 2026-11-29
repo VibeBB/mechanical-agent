@@ -4,6 +4,15 @@ This document records the pinned versions in use, where they come from, and
 the adoption decision for each. Update it in the same change that touches
 `pyproject.toml`, a workflow pin, or a new external source.
 
+## 2026-11-29 update (sdk 1.64.1, uv 0.13.10, zizmor 1.33.1, codeql v4.39.5)
+
+sdk/tools `==1.63.1` -> `==1.64.1`, uv `==0.13.9` -> `==0.13.10`,
+zizmor `1.32.0` -> `1.33.1`, codeql-action v4.39.4 -> v4.39.5,
+anchore/sbom-action v0.24.3 -> v0.24.4 where used. Python lockfiles were
+regenerated with current transitive versions. Repo-specific updates: packaging 26.3 -> 26.4.
+Full changelog review:
+[SDK v1.64.1 feature evaluation](research/sdk-v1.64.1-feature-evaluation.md).
+
 ## 2026-11-21 update (sdk 1.63.1, uv 0.13.9, actions v5.0.1/v2.6.0/v4.39.4/v2.23.0/v10.4.0)
 
 | Component | From -> to | Changelog review decision |
@@ -12,7 +21,7 @@ the adoption decision for each. Update it in the same change that touches
 | uv | 0.13.8 -> 0.13.9 | Adopted across `required-version`, Dockerfile ARG+digest, setup-uv `version:` input, THIRD_PARTY_NOTICES. |
 | GitHub Actions | harden-runner v2.23.0, setup-uv v10.4.0, codeql-action v4.39.4, dependency-review-action v5.0.1, scorecard-action v2.6.0 | Adopted as pin bumps; `EXPECTED` in `check_shared_workflows.py` refreshed from the canonical files. setup-uv `require-checksums` and scorecard `fail_on_publish_error` evaluated, not adopted. |
 | filelock override | `filelock>=4.2.1` -> dropped | litellm 1.108.3 (SDK constraint-dependencies pin) allows filelock<5; lock resolves 4.2.12. |
-| pydantic / ruff / transitive drift | -> 2.14.4 / 0.17.5-0.17.6 | Lock drift via `uv lock --upgrade`. |
+| ruff / transitive drift | -> 0.17.5-0.17.6 | Lock drift via `uv lock --upgrade`; pydantic remained 2.14.3 in this repository resolution. |
 | publish comment | -> `litellm==1.108.3` | Docs refresh only; floors list unchanged. |
 
 ## 2026-11-14 update (sdk 1.62.0, mcp 2.3.0, uv 0.13.8)
