@@ -185,6 +185,8 @@ jobs:
         background: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-tools
           subject-digest: ${{ steps.tools.outputs.digest }}
           push-to-registry: true
@@ -286,10 +288,14 @@ jobs:
       # a transient stream error mid-scan is fatal inside trivy-action
       # and cannot be retried there, so warm each leg's private cache-dir
       # first (the java DB is cached for 3 days once downloaded).
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+          cache: true
       - name: Warm Trivy DB caches
         run: |
           set -euo pipefail
-          for dir in trivy-cache trivy-tools-json; do
+          for dir in trivy-cache trivy-tools-json trivy-server-json; do
             mkdir -p "$RUNNER_TEMP/$dir"
             for attempt in 1 2 3; do
               # The two download-only flags are mutually exclusive, so the
@@ -313,6 +319,9 @@ jobs:
             if: inputs.skip_tools != true
             uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
             with:
+              skip-setup-trivy: true
+              # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+              cache: false
               scan-type: image
               # Scan the immutable sha tag — the same manifest the pushed
               # digest addresses on a real run, and the local image under
@@ -323,7 +332,6 @@ jobs:
               # share the DB with other legs and corrupt db/metadata.json
               # on concurrent writes.
               cache-dir: ${{ runner.temp }}/trivy-tools-json
-              version: v0.76.2
               scanners: vuln,secret,misconfig,license
               ignore-unfixed: false
               exit-code: '0'
@@ -370,6 +378,9 @@ jobs:
         if: inputs.skip_tools != true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+          cache: false
+          skip-setup-trivy: true
           scan-type: image
           # Scan the immutable sha tag — the manifest the SBOM and
           # provenance attestations bind to on a real run (the local
@@ -382,7 +393,6 @@ jobs:
           # cwd, which races the same way. TRIVY_CACHE_DIR env does NOT
           # override the action's cache-dir input.
           cache-dir: ${{ runner.temp }}/trivy-cache
-          version: v0.76.2
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -390,7 +400,6 @@ jobs:
           format: sarif
           output: trivy-mech-tools.sarif
           limit-severities-for-sarif: true
-          skip-setup-trivy: true
       - name: Summarize tools Trivy gate findings
         # The JSON scan ran before the gate, so the fixable HIGH/CRITICAL
         # findings behind the failure can be listed in the run summary.
@@ -444,6 +453,8 @@ jobs:
         background: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-tools
           subject-digest: ${{ steps.tools.outputs.digest }}
           sbom-path: ${{ runner.temp }}/mech-tools.spdx.json
@@ -502,6 +513,9 @@ jobs:
           - name: Scan server image (Trivy JSON)
             uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
             with:
+              skip-setup-trivy: true
+              # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+              cache: false
               scan-type: image
               # SERVER_REF is the pushed digest on real runs and the local
               # rehearsal tag under dry_run.
@@ -511,7 +525,6 @@ jobs:
               # share the DB with other legs and corrupt db/metadata.json
               # on concurrent writes.
               cache-dir: ${{ runner.temp }}/trivy-server-json
-              version: v0.76.2
               scanners: vuln,secret,misconfig,license
               ignore-unfixed: false
               exit-code: '0'
@@ -530,10 +543,12 @@ jobs:
       - name: Scan server image (Trivy SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+          cache: false
+          skip-setup-trivy: true
           scan-type: image
           scan-ref: ${{ env.SERVER_REF }}
           cache-dir: ${{ runner.temp }}/trivy-cache
-          version: v0.76.2
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -542,7 +557,6 @@ jobs:
           output: trivy-mech-server.sarif
           limit-severities-for-sarif: true
           skip-files: "**/workbench.js,**/index.js.map"
-          skip-setup-trivy: true
       - name: Summarize server Trivy gate findings
         # The JSON scan ran before the gate, so the fixable HIGH/CRITICAL
         # findings behind the failure can be listed in the run summary.
@@ -577,6 +591,8 @@ jobs:
         if: inputs.dry_run != true && github.event_name != 'pull_request'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-server
           subject-digest: ${{ env.SERVER_DIGEST }}
           sbom-path: ${{ runner.temp }}/mech-server.spdx.json
@@ -616,6 +632,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.skip_tools != true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-server
           subject-digest: ${{ env.SERVER_DIGEST }}
           predicate-type: https://vibebb.org/attestations/image-pair/v1
