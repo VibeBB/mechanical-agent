@@ -79,7 +79,7 @@ COPY examples /opt/mech/examples
 
 WORKDIR /opt/mech
 
-RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt \
+RUN uv export --frozen --no-dev --no-group sdk-check --no-emit-project --format requirements-txt \
         --output-file /tmp/mech-requirements.txt \
     && uv pip install --python /opt/mech/.venv/bin/python \
         --requirement /tmp/mech-requirements.txt \

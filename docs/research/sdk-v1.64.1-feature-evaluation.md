@@ -6,7 +6,7 @@ notes and compare ranges `v1.63.1..v1.64.1` were reviewed. In the same
 dependency sweep uv moves 0.13.9 to 0.13.10, zizmor 1.32.0 to 1.33.1,
 github/codeql-action v4.39.4 to v4.39.5, anchore/sbom-action v0.24.3 to
 v0.24.4 where used, and the Python lockfile is regenerated with current
-transitive versions. Repo-specific candidates: pydantic lock 2.14.3 -> 2.14.4; packaging 26.3 -> 26.4.
+transitive versions. Repo-specific candidates: packaging 26.3 -> 26.4.
 
 Primary sources:
 [v1.64.0 release](https://github.com/OpenHands/software-agent-sdk/releases/tag/v1.64.0),
@@ -57,13 +57,13 @@ Primary sources:
 | github/codeql-action | v4.39.4 -> v4.39.5 | adopted | Pin-only update to CodeQL bundle 2.27.6. |
 | anchore/sbom-action | v0.24.3 -> v0.24.4 | adopted where used | Syft 1.57.2 and vendored dependency vulnerability remediation; no input change. |
 | packaging | 26.3 -> 26.4 | adopted through lock | Drops EOL Python 3.9 and adds marker/version APIs. The dependency checker does not need those APIs; behavior/stricter parsing fixes are accepted. |
-| pydantic | lock drift -> 2.14.4 | adopted through lock | jiter memory fix plus JSON Schema/validation fixes; no model change. |
+| pydantic | 2.14.3 -> 2.14.3 in this resolution | not applicable | The resolved lock did not move pydantic in this repository; there is no pydantic behavior change to adopt. |
 | ruff | 0.17.5/lock -> 0.17.6 | adopted | Lint bug fixes and performance improvements; no configuration change. |
 | hypothesis | 6.170.17 -> 6.170.24 | adopted through lock where used | Performance improvements and correct debugger-exit behavior; no test change. |
 
 ## Repo-specific evaluation
 
-pydantic is a memory/schema/validation bug-fix update; packaging remains checker-only.
+pydantic remained 2.14.3 in this repository resolution, so there is no pydantic behavior change to adopt here; packaging remains checker-only.
 
 ## Python transitive lock review
 
@@ -76,9 +76,9 @@ were reviewed as follows:
 | Component | From -> to | Decision | Evaluation |
 | --- | --- | --- | --- |
 | httpx | 0.28.1 -> 0.29.0 | adopted through lock | HTTP transport maintenance under the SDK/litellm boundary; no direct call-site or new client feature is used here. |
-| libtmux | 0.62.0 -> 0.70.0 | adopted through lock | Terminal/tmux integration fixes are upstream SDK behavior; VibeBB does not configure tmux directly. |
+| libtmux | 0.62.0 -> 0.70.0 | adopted through lock | Reviewed the 0.63-0.70 changelog entries, including the tmux 3.3a minimum and terminal timeout/error-handling changes. Plugin sessions run through the upstream SDK terminal integration rather than direct tmux configuration; CI/dev images provision current tmux, so no compatibility change is needed. |
 | tree-sitter | 0.26.1 -> 0.27.0 | adopted through lock | Parser runtime maintenance for SDK editing/indexing paths; this repository does not add grammars or parser calls. |
-| fastmcp / fastmcp-slim | 4.2.3 -> 4.2.6 | adopted through lock | MCP compatibility patch updates; plugin-load smoke remains the integration gate. |
+| fastmcp / fastmcp-slim | 4.2.3 -> 4.2.6 | adopted through lock | Reviewed the 4.2.4-4.2.6 patch-line MCP compatibility fixes after the SDK 4.2.0 baseline; plugin-load smoke remains the integration gate. |
 | litellm | 1.108.14 -> 1.108.21 | adopted through lock | Patch-line provider/security maintenance; no model profile or router configuration changes. |
 | filelock | 4.2.12 -> 4.3.2 | adopted through lock | Locking behavior fixes; no direct repository use. |
 | posthog | 8.1.0 -> 8.4.0 | adopted through lock where present | Telemetry dependency of the SDK chain; no VibeBB telemetry feature is enabled or configured. |
@@ -93,6 +93,6 @@ must be a separate scoped change with its own tests.
 
 ## Non-adoptions and deferrals
 
-- Python 3.15 remains a recorded deferral because the OpenHands SDK -> litellm -> fastuuid chain still lacks a cp315-capable fastuuid release. The canary leg remains the promotion detector.
+- Python 3.15 remains a recorded deferral because the OpenHands SDK dependency chain is not Python-3.15-ready: fastuuid still lacks a cp315-capable release and the resolved litellm 1.108.21 metadata also declares `Requires-Python: <3.15`. The canary leg remains the promotion detector.
 - Agent-server projects/board APIs and the Antigravity ACP provider are upstream capabilities but are not wired into this plugin because the plugin distribution does not configure those server-side surfaces.
 - The digest locks in `docker/image-digests.json` and plugin `tools-image.json` files are publisher outputs and are not hand-edited in this sweep.
