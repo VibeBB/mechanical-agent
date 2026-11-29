@@ -105,6 +105,11 @@ def _write_version_files(work: Path, version: str) -> None:
         f'[project]\nname = "mech-agent"\nversion = "{version}"\n',
         encoding="utf-8",
     )
+    (work / "src/mech").mkdir(parents=True, exist_ok=True)
+    (work / "src/mech/__init__.py").write_text(
+        f'__version__ = "{version}"\n',
+        encoding="utf-8",
+    )
     for skill in SKILLS:
         (work / f"plugins/mech/skills/{skill}/SKILL.md").write_text(
             f"---\nversion: {version}\n---\n", encoding="utf-8"
@@ -268,6 +273,7 @@ def test_real_bump_commits_and_pushes_directly(
     assert _git(work, "log", "-1", "--format=%s") == ("Release v1.2.4: update version files")
     assert _git(bare, "rev-parse", "main") == head
     assert 'version = "1.2.4"' in (work / "pyproject.toml").read_text(encoding="utf-8")
+    assert '__version__ = "1.2.4"' in _git(work, "show", "HEAD:src/mech/__init__.py")
     assert not calls.exists() or calls.read_text(encoding="utf-8") == ""
 
 
@@ -328,6 +334,7 @@ def test_rejected_push_falls_back_to_auto_merged_pr(
     assert "--auto --squash --delete-branch" in call_log
     # The stub merge landed the bump commit on origin/main.
     assert _git(bare, "rev-parse", "main") == head
+    assert '__version__ = "1.2.4"' in _git(work, "show", "HEAD:src/mech/__init__.py")
     assert f"version-bump PR: {PR_URL}" in summary(env)
 
 

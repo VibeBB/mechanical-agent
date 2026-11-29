@@ -221,7 +221,7 @@ main() {
     git config user.name "github-actions[bot]"
     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
     git add plugins/mech/.plugin/plugin.json pyproject.toml \
-      plugins/mech/skills/*/SKILL.md uv.lock
+      src/mech/__init__.py plugins/mech/skills/*/SKILL.md uv.lock
     git commit -m "Release v${VERSION}: update version files"
     if retry git push origin HEAD:main; then
       echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
