@@ -76,7 +76,9 @@ def test_failure_watchlist_covers_every_main_workflow() -> None:
         if path.name == WATCHER:
             continue
         data = _load(path.name)
-        if _runs_on_main(_on(data)):
+        on = _on(data)
+        push: dict[Any, Any] = on.get("push") or {}
+        if _runs_on_main(on) or (path.name == "release.yml" and bool(push.get("tags"))):
             expected.add(data["name"])
     assert watched == expected, (
         f"{WATCHER} watchlist drift: missing {sorted(expected - watched)}, "
@@ -100,33 +102,11 @@ def test_container_audit_cis_aggregation_walks_nested_results_and_fails_loud() -
     assert 'sys.exit("Docker CIS scan produced no results")' in script
 
 
-def test_publish_never_pushes_latest_before_the_trivy_gate() -> None:
-    data = _load("publish-mech-images.yml")
-    steps = _flatten_steps(data["jobs"]["publish"]["steps"])
-    for step in steps:
-        if "docker/build-push-action" in (step.get("uses") or ""):
-            with_block: dict[Any, Any] = step.get("with") or {}
-            tags: str = with_block.get("tags") or ""
-            assert ":latest" not in tags, "build-push must push immutable tags only"
-    promote = [s for s in steps if s.get("name") == "Promote :latest"]
-    assert promote, "publish must promote :latest explicitly after the gates"
-    assert "imagetools create" in promote[0]["run"]
-    gate = next(
-        i for i, s in enumerate(steps) if s.get("name") == "Scan server image (Trivy SARIF)"
-    )
-    after = next(i for i, s in enumerate(steps) if s.get("name") == "Promote :latest")
-    assert gate < after, ":latest must be promoted only after the Trivy gate"
-    build = next(s for s in steps if s.get("name") == "Build and publish server")
-    build_env: dict[Any, Any] = build.get("env") or {}
-    assert "CUSTOM_TAGS" not in build_env, (
-        "the server build must not push the mutable -latest-source tags "
-        "eagerly; they are promoted after the gate"
-    )
-    promote_run: str = promote[0]["run"]
-    assert "-latest-source" in promote_run and "main-latest-source" in promote_run, (
-        "the promote step must re-issue the mutable -latest-source tags "
-        "server-side so the tag contract survives gating"
-    )
+def test_publish_never_pushes_mutable_aliases() -> None:
+    workflow = (WORKFLOWS / "publish-mech-images.yml").read_text(encoding="utf-8")
+    assert ":latest" not in workflow
+    assert "main-latest-source" not in workflow
+    assert "CUSTOM_TAGS" not in workflow
 
 
 def test_ci_pytest_enforces_the_coverage_floor() -> None:

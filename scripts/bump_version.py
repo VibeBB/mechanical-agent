@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 VERSION_FILES = [
     "plugins/mech/.plugin/plugin.json",
@@ -79,6 +79,10 @@ def _parse(version: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
+def current_version(root: Path) -> str:
+    return _check_consistent(_read_versions(root))
+
+
 def _bumped(current: str, kind: str) -> str:
     major, minor, patch = _parse(current)
     if kind == "major":
@@ -123,10 +127,10 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(args.root)
     try:
-        current = _check_consistent(_read_versions(root))
+        current = current_version(root)
         if args.set_version:
             new = args.set_version.lstrip("v")
-            if not SEMVER_RE.match(new):
+            if not SEMVER_RE.fullmatch(new):
                 raise BumpError(f"--set '{new}' is not X.Y.Z")
             if not _gt(new, current):
                 raise BumpError(f"--set '{new}' must be greater than current '{current}'")

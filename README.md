@@ -65,8 +65,11 @@ mech runs inside OpenHands / AgentCanvas. Add the plugin in the plugin UI
 | Ref | the latest tag from [Releases](https://github.com/VibeBB/mechanical-agent/releases) |
 | Path | `plugins/mech` |
 
-All tools run inside the pinned `mech-tools` Docker image — nothing
-extra to install. Then just ask: "design an enclosure for my board" or
+Install Docker and a GitHub CLI that supports `gh attestation verify` and
+`gh attestation trusted-root` on the host. Versioned installs need GitHub
+access for the first verification. After running `mech_launcher.py prewarm`
+online, the prewarmed image can run offline.
+Then ask: "design an enclosure for my board" or
 use `/mech:design`.
 
 ### Limits and safety
@@ -135,8 +138,10 @@ Canvas → Customize → Plugins → Add plugin）で次を指定します：
 | Ref | [Releases](https://github.com/VibeBB/mechanical-agent/releases) の最新タグ |
 | Path | `plugins/mech` |
 
-ツールはすべて固定された `mech-tools` Docker イメージ内で動くため、
-追加インストールは不要です。「基板の筐体を設計して」と頼むか
+ホストに Docker と `gh attestation verify`・`gh attestation trusted-root` に対応した
+GitHub CLI を用意してください。タグを指定したインストールの初回検証には GitHub への接続が必要です。
+オンラインで `mech_launcher.py prewarm` を実行すれば、そのイメージはオフラインでも使えます。
+「基板の筐体を設計して」と頼むか
 `/mech:design` を使うだけです。
 
 ### 制限と安全性

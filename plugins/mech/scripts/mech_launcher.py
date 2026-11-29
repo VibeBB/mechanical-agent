@@ -46,7 +46,15 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
+
+if TYPE_CHECKING:
+    from plugins.mech.scripts import mech_release_image
+else:
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import mech_release_image
 
 _MODULES = {
     "mcp_server": "mech.mcp_server",
@@ -67,6 +75,7 @@ class ImagePin(TypedDict):
     image: str | None
     digest: str | None
     attestation: str | None
+    release_verified: NotRequired[bool]
 
 
 # The container runs as the host uid, whose passwd entry and home do not
@@ -186,6 +195,27 @@ def _lock_entry_ref(lock_path: Path, key: str | None) -> ImagePin | None:
 
 
 def _image_from_lock(plugin_root: Path) -> ImagePin | None:
+    plugin_json = plugin_root / ".plugin" / "plugin.json"
+    repo = plugin_root.parents[1]
+    development = (repo / ".git").exists() and (repo / "docker/mech-tools.Dockerfile").is_file()
+    if plugin_json.is_file():
+        try:
+            release = (
+                mech_release_image.resolve_checkout(plugin_json, repo)
+                if development
+                else mech_release_image.resolve_if_released(plugin_json)
+            )
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"cannot verify release image pair: {exc}") from exc
+        if release is not None:
+            package, _, digest = release.tools.partition("@")
+            return {
+                "ref": release.tools,
+                "image": package,
+                "digest": digest,
+                "attestation": None,
+                "release_verified": True,
+            }
     pin = _lock_entry_ref(plugin_root / "tools-image.json", None)
     if pin:
         return pin
@@ -252,6 +282,8 @@ def _run_timed(
 
 
 def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
+    if pin.get("release_verified"):
+        return
     mode = _attestation_mode()
     if mode == "off":
         return
@@ -308,8 +340,8 @@ def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
         raise RuntimeError(f"attestation verification failed for {pin['image']}@{pin['digest']}")
 
 
-def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> str:
-    """Resolve the pinned tools image ref; fail when none is available.
+def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False) -> ImagePin:
+    """Resolve the pinned tools image; fail when none is available.
 
     ``pull=False`` reports a missing local image without pulling it — the
     SessionStart doctor hook (--warn) must stay lightweight."""
@@ -352,7 +384,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
             f"docker image inspect timed out after {_INSPECT_TIMEOUT_S} seconds"
         ) from exc
     if inspect_result.returncode == 0:
-        return ref
+        return pin
     if not pull:
         raise RuntimeError(
             f"mech tools image {ref} not pulled locally; run 'mech_launcher.py prewarm' to fetch it"
@@ -370,7 +402,7 @@ def _ensure_image(plugin_root: Path, *, pull: bool = True, prewarm: bool = False
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"docker pull timed out after {_PULL_TIMEOUT_S} seconds") from exc
     if pull_result.returncode == 0:
-        return ref
+        return pin
     raise RuntimeError(f"mech tools image {ref} not present locally and pull failed")
 
 
@@ -467,16 +499,17 @@ def main() -> int:
     plugin_root = Path(__file__).resolve().parents[1]
     try:
         if argv[0] == "prewarm":
-            image = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
+            pin = _ensure_image(plugin_root, pull="--warn" not in argv, prewarm=True)
         else:
-            image = _ensure_image(plugin_root, pull="--warn" not in argv)
+            pin = _ensure_image(plugin_root, pull="--warn" not in argv)
     except RuntimeError as exc:
         return _warn_or_die(str(exc), argv)
+    image = pin["ref"]
     if argv[0] == "prewarm":
         print(f"mech_launcher: tools image ready: {image}")
         return 0
 
-    source = resolve_source(plugin_root)
+    source = None if pin.get("release_verified") else resolve_source(plugin_root)
     if argv[0] in _MODULES:
         inner = ["python", "-m", _MODULES[argv[0]], *argv[1:]]
     else:
