@@ -105,6 +105,11 @@ def _write_version_files(work: Path, version: str) -> None:
         f'[project]\nname = "mech-agent"\nversion = "{version}"\n',
         encoding="utf-8",
     )
+    (work / "src/mech").mkdir(parents=True, exist_ok=True)
+    (work / "src/mech/__init__.py").write_text(
+        f'__version__ = "{version}"\n',
+        encoding="utf-8",
+    )
     for skill in SKILLS:
         (work / f"plugins/mech/skills/{skill}/SKILL.md").write_text(
             f"---\nversion: {version}\n---\n", encoding="utf-8"
