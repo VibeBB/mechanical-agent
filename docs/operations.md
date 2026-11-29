@@ -129,7 +129,7 @@ Local build and run instructions live in `docker/README.md`.
   lives in `scripts/container_hardening_report.py` under pytest; the CIS
   scan retries once on an empty payload before failing.
 - `main-ci-failure-issue.yml` — watches completed main runs from CI,
-  the container hardening audit, dependency updates, digest sweeps,
+  the container hardening audit, dependency updates,
   locked-image checks, PR cleanup, publishing, releases, scorecard, and
   workflow lint; maintains a tracking issue. Concurrency keys on the
   triggering run id so queued reports are not evicted.
