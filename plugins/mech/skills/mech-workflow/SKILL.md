@@ -1,7 +1,7 @@
 ---
 name: mech-workflow
 description: Execute a conversational mechanical design workflow with deterministic verification.
-version: 1.0.0
+version: 1.2.0
 license: BSD-3-Clause
 triggers:
   - mechanical design
