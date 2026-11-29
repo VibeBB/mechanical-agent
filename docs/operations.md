@@ -490,8 +490,8 @@ here so audits do not re-flag them:
 - The same posture explains the remaining scorecard zeros: CII-Best-Practices
   (no badge application for a solo-maintained internal tool), Fuzzing (no
   fuzz harness — the deterministic gates are the verifier), and
-  Signed-Releases (resolves automatically once `release.yml` runs its
-  first real release and signs the tag). The ~6.6 aggregate score is a
+  Signed-Releases (the human-created Git tag is unsigned; `release.yml`
+  attests the published release artifacts). The ~6.6 aggregate score is a
   documented floor under these trade-offs, not a gap to chase.
 - The Dependency graph must stay enabled for `dependency-review.yml` to
   evaluate pull requests.
