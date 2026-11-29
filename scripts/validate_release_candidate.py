@@ -20,6 +20,7 @@ INPUTS = (
     "docker/**",
     ".dockerignore",
     ".trivyignore",
+    "scripts/check_dependency_updates.py",
     "src/**",
     "plugins/mech/**",
     "examples/**",
