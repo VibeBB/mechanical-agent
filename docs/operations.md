@@ -147,6 +147,11 @@ A human maintainer creates an unsigned `vX.Y.Z` tag on main after the
 version PR merges. The tag must match the version files. Release reruns
 refuse to change an existing GitHub Release, including a draft.
 
+Set up the `production` environment with at least one required reviewer,
+administrator bypass disabled, and exactly one deployment policy: tag
+`v*` (no branch policies). Wait for the main publisher to pass the image
+gates and attest the pair before creating the tag.
+
 The publisher builds the tools image and the server from that exact tools
 digest. After their gates pass, the publisher attests the pairing against
 the final server digest. A run with `skip_tools` never attests a release
