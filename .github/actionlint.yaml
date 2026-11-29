@@ -30,9 +30,6 @@ paths:
   .github/workflows/cache-sweep.yml:
     ignore:
       - 'unexpected key "cache-mode" for "job" section'
-  .github/workflows/digest-lock-sweep.yml:
-    ignore:
-      - 'unexpected key "cache-mode" for "job" section'
   .github/workflows/ghcr-tag-retention.yml:
     ignore:
       - 'unexpected key "cache-mode" for "job" section'

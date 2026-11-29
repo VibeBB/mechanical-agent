@@ -113,8 +113,6 @@ Local build and run instructions live in `docker/README.md`.
   runner temp, appends the run URL to the report and step summary, and posts
   candidates to the "Dependency update check report" issue. Fetch failures
   are reported as unknown and keep the issue open.
-- `digest-lock-sweep.yml` — legacy maintenance for eligible lock PRs. The
-  image publisher no longer opens these PRs.
 - `publish-mech-images.yml` — builds and gates the GHCR image candidates,
   attests their SBOMs, and binds the server to the tools digest. The four
   Trivy scans share the weekly `cache-trivy-`
@@ -131,7 +129,7 @@ Local build and run instructions live in `docker/README.md`.
   lives in `scripts/container_hardening_report.py` under pytest; the CIS
   scan retries once on an empty payload before failing.
 - `main-ci-failure-issue.yml` — watches completed main runs from CI,
-  the container hardening audit, dependency updates, digest sweeps,
+  the container hardening audit, dependency updates,
   locked-image checks, PR cleanup, publishing, releases, scorecard, and
   workflow lint; maintains a tracking issue. Concurrency keys on the
   triggering run id so queued reports are not evicted.
