@@ -185,6 +185,8 @@ jobs:
         background: true
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-tools
           subject-digest: ${{ steps.tools.outputs.digest }}
           push-to-registry: true
@@ -313,6 +315,8 @@ jobs:
             if: inputs.skip_tools != true
             uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
             with:
+              # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+              cache: false
               scan-type: image
               # Scan the immutable sha tag — the same manifest the pushed
               # digest addresses on a real run, and the local image under
@@ -370,6 +374,8 @@ jobs:
         if: inputs.skip_tools != true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+          cache: false
           scan-type: image
           # Scan the immutable sha tag — the manifest the SBOM and
           # provenance attestations bind to on a real run (the local
@@ -444,6 +450,8 @@ jobs:
         background: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-tools
           subject-digest: ${{ steps.tools.outputs.digest }}
           sbom-path: ${{ runner.temp }}/mech-tools.spdx.json
@@ -502,6 +510,8 @@ jobs:
           - name: Scan server image (Trivy JSON)
             uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
             with:
+              # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+              cache: false
               scan-type: image
               # SERVER_REF is the pushed digest on real runs and the local
               # rehearsal tag under dry_run.
@@ -530,6 +540,8 @@ jobs:
       - name: Scan server image (Trivy SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          # The job pre-warms this cache; restoring the date-keyed cache over it fails.
+          cache: false
           scan-type: image
           scan-ref: ${{ env.SERVER_REF }}
           cache-dir: ${{ runner.temp }}/trivy-cache
@@ -577,6 +589,8 @@ jobs:
         if: inputs.dry_run != true && github.event_name != 'pull_request'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-server
           subject-digest: ${{ env.SERVER_DIGEST }}
           sbom-path: ${{ runner.temp }}/mech-server.spdx.json
@@ -616,6 +630,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.skip_tools != true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
+          # The optional artifact metadata record cannot resolve freshly pushed GHCR images.
+          create-storage-record: false
           subject-name: ghcr.io/vibebb/mech-server
           subject-digest: ${{ env.SERVER_DIGEST }}
           predicate-type: https://vibebb.org/attestations/image-pair/v1
