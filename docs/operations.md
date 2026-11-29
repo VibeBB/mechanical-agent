@@ -93,7 +93,7 @@ so a `HOME` override applied to the container does not blind the launcher.
 In `--warn` doctor mode (the SessionStart hook) the launcher reports a
 missing local image instead of pulling it.
 
-`locked-image-check.yml` (weekly + post-publish) pulls the locked tools
+`locked-image-check.yml` (weekly, manual, or on lock changes) pulls the locked tools
 image through `mech_launcher.py`, runs `doctor` and the shipped
 `e2e_authoring` example, and verifies available provenance and SBOM
 attestations. Smoke output is mounted into runner temp and uploaded as an
@@ -113,24 +113,16 @@ Local build and run instructions live in `docker/README.md`.
   runner temp, appends the run URL to the report and step summary, and posts
   candidates to the "Dependency update check report" issue. Fetch failures
   are reported as unknown and keep the issue open.
-- `digest-lock-sweep.yml` — periodically retries merging eligible digest-lock
-  PRs while required checks remain enforced; after a sweep merge (or a
-  recent lock merge with no matching dispatch) it dispatches `ci.yml` and
-  `locked-image-check.yml` on main (a token merge does not fire
-  push-triggered workflows). The merge/dispatch logic lives in
-  `scripts/digest_lock_sweep.sh` under pytest; a failed dispatch fails the
-  job. The job checks out the repo only to run that script, behind a
-  GitHub-API-only egress allowlist.
+- `digest-lock-sweep.yml` — legacy maintenance for eligible lock PRs. The
+  image publisher no longer opens these PRs.
 - `publish-mech-images.yml` — builds and gates the GHCR image candidates,
   attests their SBOMs, and binds the server to the tools digest. The four
   Trivy scans share the weekly `cache-trivy-`
   vulnerability-DB entry restored read-only (`lookup-only` — saved by the
   weekly audit); a failed SARIF gate renders the fixable HIGH/CRITICAL
   findings into the run summary via `scripts/trivy_gate_summary.py`.
-- `locked-image-check.yml` — weekly + post-publish smoke of the locked
-  image (see "Container images"); main pushes trigger it only when a lock
-  file changed, since the post-publish dispatch and weekly sweep already
-  cover the rest.
+- `locked-image-check.yml` — weekly or manual smoke of the locked
+  image (see "Container images"); main pushes trigger it on lock changes.
 - `container-audit.yml` — weekly Trivy re-scan of the locked tools image
   plus Docker CIS and informational Lynis reports; maintains the
   "Container hardening report" issue (see "Container hardening"). Also
@@ -144,11 +136,10 @@ Local build and run instructions live in `docker/README.md`.
   workflow lint; maintains a tracking issue. Concurrency keys on the
   triggering run id so queued reports are not evicted.
 - `pr-branch-cleanup.yml` — removes merged PR branches.
-- `release.yml` — manual dispatch only (see below).
+- `release.yml` — runs on a human-created version tag (see below).
 
 Every `uses:` is pinned to a 40-char SHA with a `# vX.Y.Z` comment;
-checkout uses `persist-credentials: false` except the release bump job and
-jobs that push repository branches.
+release checkout uses `persist-credentials: false`.
 
 ## Releasing
 

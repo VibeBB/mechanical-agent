@@ -137,8 +137,8 @@ repository, adopt the useful ones in the same change, and record the
 evaluation — including reasons for non-adoption — in the PR or under
 `docs/research/`.
 
-Published image digests live in `docker/image-digests.json`, written only
-by `publish-mech-images.yml`; do not commit placeholder entries.
+Development image pins live in `docker/image-digests.json`. The publisher
+does not rewrite them; do not commit placeholder entries.
 
 ## Verification
 

@@ -48,6 +48,6 @@ docker run --rm --user mech -v "$PWD/out:/out" mech-tools:local \
     --brief /opt/mech/examples/enclosure.brief.json --out /out/enclosure
 ```
 
-The published images are recorded in `docker/image-digests.json` by
-`publish-mech-images.yml`; `locked-image-check.yml` pulls the digest-locked
-image and re-runs the smoke check inside it.
+The signed Release manifest records the published image pair.
+`locked-image-check.yml` uses the checked-in development pins in
+`docker/image-digests.json` to re-run the smoke check.
