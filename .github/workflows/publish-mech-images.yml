@@ -194,10 +194,11 @@ jobs:
         # SDK v${SDK_VERSION}'s root uv.lock pins versions the agent-server
         # build installs via `uv sync --frozen` and the Trivy gate flags as
         # fixable: fsspec 2025.9.0 (CVE-2026-104851, fixed in 2026.6.0),
-        # pillow 12.3.0 (fixed in 13.0.0), pypdf 6.14.2, aiohttp 3.14.3,
-        # Authlib 1.6.12, oauthlib 3.3.1, dnspython 2.8.0,
-        # virtualenv 20.36.1, filelock 3.20.3. Re-resolve each in the cloned
-        # lockfile before the build. SDK >=1.63.1 pins litellm==1.108.3,
+        # pypdf 6.14.2, aiohttp 3.14.3, oauthlib 3.3.1, and
+        # dnspython 2.8.0. SDK 1.64.1 already resolves pillow 13.0.0,
+        # authlib 1.9.5, virtualenv 21.15.6, and filelock 4.2.11 above
+        # their fix floors. Re-resolve the remaining flagged packages in the cloned
+        # lockfile before the build. SDK >=1.64.1 pins litellm==1.108.3,
         # already above the 1.100.4 fix floor, so no litellm relaxation is
         # needed; scripts/check_dependency_updates.py's sdk-litellm-pin
         # target flags if upstream drops below the floor again.
@@ -214,11 +215,9 @@ jobs:
           fi
           grep -q '"filelock>=4.2.1"' "$RUNNER_TEMP/sdk/pyproject.toml"
           uv lock --project "$RUNNER_TEMP/sdk" \
-            --upgrade-package fsspec --upgrade-package litellm \
-            --upgrade-package pillow --upgrade-package pypdf \
-            --upgrade-package aiohttp --upgrade-package authlib \
-            --upgrade-package oauthlib --upgrade-package dnspython \
-            --upgrade-package virtualenv --upgrade-package filelock
+            --upgrade-package fsspec --upgrade-package pypdf \
+            --upgrade-package aiohttp --upgrade-package oauthlib \
+            --upgrade-package dnspython
           for want in fsspec:2026.6.0 litellm:1.100.4 pillow:13.0.0 pypdf:6.21.2 aiohttp:3.14.4 authlib:1.9.1 oauthlib:4.0.0 dnspython:2.9.0 virtualenv:21.14.9 filelock:4.2.1; do \
             pkg="${want%%:*}"; floor="${want##*:}"; \
             newver=$(grep -A2 "name = \"$pkg\"" "$RUNNER_TEMP/sdk/uv.lock" | grep 'version =' | head -1 | cut -d'"' -f2); \
@@ -332,7 +331,7 @@ jobs:
               output: trivy-mech-tools-report.json
           - name: Generate tools SPDX SBOM
             if: inputs.skip_tools != true
-            uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+            uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
             env:
               # dry_run reads the just-built image from the local daemon.
               SYFT_SOURCE_IMAGE_DEFAULT_PULL_SOURCE: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') && 'docker' || 'registry' }}
@@ -557,7 +556,7 @@ jobs:
           path: trivy-mech-server-report.json
           retention-days: 90
       - name: Generate server SPDX SBOM
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         env:
           SYFT_SOURCE_IMAGE_DEFAULT_PULL_SOURCE: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') && 'docker' || 'registry' }}
           TMPDIR: ${{ runner.temp }}
@@ -643,14 +642,14 @@ jobs:
       - name: Upload tools Trivy SARIF
         # A rehearsal must not file code-scanning alerts.
         if: always() && (inputs.dry_run != true && github.event_name != 'pull_request') && inputs.skip_tools != true && hashFiles('trivy-mech-tools.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-mech-tools.sarif
           category: trivy-mech-tools
       - name: Upload server Trivy SARIF
         # A rehearsal must not file code-scanning alerts.
         if: always() && (inputs.dry_run != true && github.event_name != 'pull_request') && hashFiles('trivy-mech-server.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-mech-server.sarif
           category: trivy-mech-server
