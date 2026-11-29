@@ -164,6 +164,13 @@ jobs:
         run: |
           cp "$IMAGE_BUNDLE" dist/mech-image-pair.bundle.jsonl
           cp "$ZIP_BUNDLE" dist/mech-zips.bundle.jsonl
+          for zip in dist/*.zip; do
+            gh attestation verify "$zip" --bundle "dist/mech-zips.bundle.jsonl" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$RELEASE_SHA" \
+              --signer-digest "$RELEASE_SHA" --deny-self-hosted-runners
+          done
           PYTHONPATH=plugins/mech/scripts python3 - <<'PY'
           import os
           from pathlib import Path
