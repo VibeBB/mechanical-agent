@@ -10,7 +10,6 @@ on:
       - "CodeQL"
       - "Container hardening audit"
       - "Dependency update check"
-      - "Digest lock PR sweep"
       - "Locked image check"
       - "Mutation probe"
       - "PR branch cleanup"
@@ -20,9 +19,7 @@ on:
       - "Workflow lint"
     types: [completed]
     branches: [main]
-  # Runs dispatched with GITHUB_TOKEN (post-merge digest-lock verification)
-  # never emit a workflow_run event, so a scheduled reconcile closes failure
-  # issues whose workflow is already green on main.
+  # Reconcile failure issues when a successful run did not emit a workflow_run event.
   schedule:
     - cron: "53 */6 * * *"
   workflow_dispatch:

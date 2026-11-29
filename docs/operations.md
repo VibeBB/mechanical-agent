@@ -113,8 +113,6 @@ Local build and run instructions live in `docker/README.md`.
   runner temp, appends the run URL to the report and step summary, and posts
   candidates to the "Dependency update check report" issue. Fetch failures
   are reported as unknown and keep the issue open.
-- `digest-lock-sweep.yml` — legacy maintenance for eligible lock PRs. The
-  image publisher no longer opens these PRs.
 - `publish-mech-images.yml` — builds and gates the GHCR image candidates,
   attests their SBOMs, and binds the server to the tools digest. The four
   Trivy scans share the weekly `cache-trivy-`
