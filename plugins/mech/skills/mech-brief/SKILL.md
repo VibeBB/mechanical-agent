@@ -1,7 +1,7 @@
 ---
 name: mech-brief
 description: Define and validate a provenance-bound mechanical design brief before CAD authoring.
-version: 1.2.0
+version: 1.2.1
 license: BSD-3-Clause
 triggers:
   - design brief
