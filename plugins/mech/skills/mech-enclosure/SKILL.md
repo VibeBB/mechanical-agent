@@ -1,7 +1,7 @@
 ---
 name: mech-enclosure
 description: Decide enclosure architecture — lid fastening, board mounting, openings, vents, walls.
-version: 1.2.0
+version: 1.2.1
 license: BSD-3-Clause
 triggers:
   - enclosure

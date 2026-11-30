@@ -1,7 +1,7 @@
 ---
 name: mech-mechanism
 description: Rules for gears, snap fits, ribs, bosses, living hinges, and detents.
-version: 1.2.0
+version: 1.2.1
 license: BSD-3-Clause
 triggers:
   - mechanism
