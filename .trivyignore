@@ -148,3 +148,10 @@ CVE-2026-119197 exp:2027-02-14
 CVE-2026-126190 exp:2027-02-14
 CVE-2026-126191 exp:2027-02-14
 CVE-2026-78661 exp:2027-02-14
+
+# 2026-12-01 publish-gate addition (mech-server image):
+# cross-spawn 7.0.6 vendored inside upstream OpenHands agent-server's
+# /openhands/.code-server/node_modules/cross-spawn (fixed in 7.1.0).
+# Upstream-owned IDE payload in mech-server (not present in mech-tools);
+# clears when OpenHands SDK rebases code-server.
+CVE-2026-137199 exp:2027-03-01
