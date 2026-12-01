@@ -1,7 +1,7 @@
 ---
 name: mech-gates
 description: Deterministic gate checks for generated mechanical designs — what each verifies and how to fix failures.
-version: 1.2.1
+version: 1.2.2
 license: BSD-3-Clause
 triggers:
   - gates
