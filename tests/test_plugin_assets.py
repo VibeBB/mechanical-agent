@@ -95,6 +95,30 @@ def test_protect_generated_blocks_step(tmp_path: Path):
     assert proc.returncode == 2
 
 
+def test_protect_generated_scopes_standalone_render_names(tmp_path: Path):
+    script = PLUGIN_ROOT / "hooks" / "scripts" / "protect_generated.py"
+    for name, command, expected in (
+        ("part.views.png", "write", 2),
+        ("part.section-z.svg", "write", 2),
+        ("part.views.png", "view", 0),
+        ("dashboard.png", "write", 0),
+    ):
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            input=json.dumps(
+                {
+                    "tool_name": "file_editor",
+                    "tool_input": {"command": command, "path": str(tmp_path / name)},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            env=_hook_env(),
+            check=False,
+        )
+        assert proc.returncode == expected, proc.stderr
+
+
 def test_protect_generated_allows_readonly(tmp_path: Path):
     script = PLUGIN_ROOT / "hooks" / "scripts" / "protect_generated.py"
     payload = json.dumps(

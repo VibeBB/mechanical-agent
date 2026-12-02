@@ -148,6 +148,10 @@ def _is_protected(value: str, root: Path) -> bool:
         return parts[-3:-1] == ["observations", "mech"]
     if base.endswith((".mech-appearance.json", ".mech-board-envelope.json")):
         return True
+    if base.endswith((".views.png", ".views.svg")) or base.endswith(
+        tuple(f".section-{axis}.{extension}" for axis in "xyz" for extension in ("png", "svg"))
+    ):
+        return True
     directory = (root / Path(value.replace("\\", "/"))).parent
     return ("mech" in parts[:-1] or _has_mechanical_output(directory)) and (
         base.endswith(ARTIFACT_SUFFIXES) or base in ARTIFACT_NAMES
