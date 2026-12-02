@@ -42,7 +42,13 @@ def _run_protect(payload: dict[str, Any]) -> subprocess.CompletedProcess[str]:
     return _run_hook(PROTECT_SCRIPT, payload)
 
 
-def test_protect_denies_artifact_writes() -> None:
+def test_protect_denies_artifact_writes(tmp_path: Path) -> None:
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    (liaison / "req-1.ux-request.json").write_text('{"target_agent": "mech"}', encoding="utf-8")
+    output = tmp_path / "out"
+    output.mkdir()
+    (output / "provenance.json").write_text('{"tools": {"build123d": "fixture"}}', encoding="utf-8")
     for payload in (
         {
             "tool_name": "file_editor",
@@ -109,7 +115,7 @@ def test_protect_denies_artifact_writes() -> None:
             "tool_input": {"patch": "+++ b/out/casing.step"},
         },
     ):
-        result = _run_protect(payload)
+        result = _run_protect({**payload, "working_dir": str(tmp_path)})
         assert result.returncode == 2, payload
         assert "projections of the brief" in result.stderr
 
@@ -144,7 +150,15 @@ def test_protect_allows_reads_and_unprotected_writes() -> None:
         assert _run_protect(payload).returncode == 0, payload
 
 
-def test_protect_denies_terminal_artifact_writes() -> None:
+def test_protect_denies_terminal_artifact_writes(tmp_path: Path) -> None:
+    for directory in (tmp_path, tmp_path / "out"):
+        directory.mkdir(exist_ok=True)
+        (directory / "provenance.json").write_text(
+            '{"tools": {"build123d": "fixture"}}', encoding="utf-8"
+        )
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    (liaison / "r.ux-request.json").write_text('{"target_agent": "mech"}', encoding="utf-8")
     for command in (
         "echo x > out.step",
         "echo x >> out.stl",
@@ -166,7 +180,11 @@ def test_protect_denies_terminal_artifact_writes() -> None:
         "sudo rm manifest.json",
         "env FOO=1 rm out.step",
     ):
-        payload = {"tool_name": "terminal", "tool_input": {"command": command}}
+        payload = {
+            "working_dir": str(tmp_path),
+            "tool_name": "terminal",
+            "tool_input": {"command": command},
+        }
         assert _run_protect(payload).returncode == 2, command
 
 
@@ -766,3 +784,25 @@ def test_provenance_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     absolute = tmp_path / "abs" / "log.jsonl"
     monkeypatch.setenv(env, str(absolute))
     assert module.events_path(payload, env, rel) == absolute
+
+
+def test_generated_guard_only_protects_own_liaison_and_allows_reads(tmp_path: Path) -> None:
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    for identifier, owner in (("sister", "wire"), ("own", "mech")):
+        (liaison / f"{identifier}.ux-request.json").write_text(
+            json.dumps({"target_agent": owner}), encoding="utf-8"
+        )
+    for path, edit_status in (
+        ("liaison/sister.ux-response.json", 0),
+        ("liaison/own.ux-response.json", 2),
+        ("liaison/notice.bard-song.json", 0),
+        ("observations/wire/decisions.jsonl", 0),
+    ):
+        for action, expected in (("view", 0), ("str_replace", edit_status)):
+            payload = {
+                "working_dir": str(tmp_path),
+                "tool_name": "file_editor",
+                "tool_input": {"command": action, "path": path},
+            }
+            assert _run_protect(payload).returncode == expected, (path, action)

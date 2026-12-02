@@ -144,7 +144,7 @@ def test_mcp_render(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     dxf = _dxf(tmp_path)
-    result = call_tool("mech_render", {"dxf_path": str(dxf)})
+    result = call_tool("mech_render", {"workspace": str(tmp_path), "dxf_path": str(dxf)})
     assert not result.is_error
     import json
 
@@ -161,7 +161,9 @@ def test_mcp_render_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     from mech.mcp_server import call_tool
 
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    result = call_tool("mech_render", {"dxf_path": str(tmp_path / "nope.dxf")})
+    result = call_tool(
+        "mech_render", {"workspace": str(tmp_path), "dxf_path": str(tmp_path / "nope.dxf")}
+    )
     assert result.is_error
 
 
@@ -434,7 +436,7 @@ def test_mcp_render_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     step = _step(tmp_path)
-    result = call_tool("mech_render_views", {"step": str(step)})
+    result = call_tool("mech_render_views", {"workspace": str(tmp_path), "step": str(step)})
     assert not result.is_error
     import json
 
@@ -451,7 +453,9 @@ def test_mcp_render_views_fail_closed(tmp_path: Path, monkeypatch: pytest.Monkey
     from mech.mcp_server import call_tool
 
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    assert call_tool("mech_render_views", {"step": "nope.step"}).is_error
+    assert call_tool(
+        "mech_render_views", {"workspace": str(tmp_path), "step": "nope.step"}
+    ).is_error
 
 
 def test_screen_basis_matches_project_to_viewport() -> None:
@@ -723,12 +727,17 @@ def test_cli_and_mcp_render_section(
     payload = json.loads(capsys.readouterr().out)
     assert payload["section_area_mm2"] == pytest.approx(264.0)
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
-    result = call_tool("mech_render_section", {"step": "shell.step", "axis": "y"})
+    result = call_tool(
+        "mech_render_section", {"workspace": str(tmp_path), "step": "shell.step", "axis": "y"}
+    )
     assert not result.is_error
     data = json.loads(result.content[0].text)  # type: ignore[union-attr]
     assert data["axis"] == "y"
     assert any(getattr(item, "type", "") == "image" for item in result.content)
-    assert call_tool("mech_render_section", {"step": "shell.step", "axis": "q"}).is_error
     assert call_tool(
-        "mech_render_section", {"step": "shell.step", "axis": "x", "offset_mm": "1"}
+        "mech_render_section", {"workspace": str(tmp_path), "step": "shell.step", "axis": "q"}
+    ).is_error
+    assert call_tool(
+        "mech_render_section",
+        {"workspace": str(tmp_path), "step": "shell.step", "axis": "x", "offset_mm": "1"},
     ).is_error
