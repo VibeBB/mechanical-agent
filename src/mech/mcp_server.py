@@ -500,6 +500,7 @@ def _run_pipeline(name: str, arguments: dict[str, Any], root: Path) -> types.Cal
         out_dir,
         board_geometry_path=resolve_source(brief, root, confine=True),
         sim_response_path=resolve_response(brief, root, confine=True),
+        workspace=root,
         cmf_path=resolve_cmf(brief, root, confine=True),
     )
     renders: list[dict[str, Any]] | dict[str, Any] | None = None
@@ -826,7 +827,7 @@ _ANNOTATIONS: dict[str, types.ToolAnnotations] = {
 _WORKSPACE_TOOLS = (
     set(_VRP_TOOLS)
     | _LIAISON_TOOLS
-    | {"mech_dxf_lint"}
+    | {"mech_dxf_lint", "mech_board_import"}
     | {name for name, annotation in _ANNOTATIONS.items() if not annotation.read_only_hint}
 )
 

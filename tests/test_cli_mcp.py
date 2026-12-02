@@ -206,6 +206,61 @@ def test_mcp_export_envelope_accepts_relative_workspace_path(
     assert (selected / "contracts" / "demo.envelope.json").is_file()
 
 
+def test_mcp_gate_checks_use_selected_workspace(
+    enclosure_brief_dict: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    from mech import gates
+    from mech.mcp_server import call_tool
+
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    original = gates.run_gates
+
+    def run_gates(*args: Any, **kwargs: Any):
+        assert kwargs["workspace"] == selected
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gates, "run_gates", run_gates)
+    result = call_tool(
+        "mech_author",
+        {
+            "workspace": str(selected),
+            "brief": enclosure_brief_dict,
+            "out_dir": "out",
+            "render": False,
+        },
+    )
+    assert not result.is_error
+
+
+def test_mcp_board_import_uses_selected_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from mech import board_geometry
+    from mech.mcp_server import call_tool
+
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    path = selected / "board.json"
+    path.write_text("{}", encoding="utf-8")
+
+    def load_geometry(geometry_path: Path):
+        assert geometry_path == path
+        return object()
+
+    monkeypatch.setattr(board_geometry, "load_geometry", load_geometry)
+    suggestion: dict[str, Any] = {"board": {}}
+
+    def suggest_board(*_args: object) -> dict[str, Any]:
+        return suggestion
+
+    monkeypatch.setattr(board_geometry, "suggest_board", suggest_board)
+    result = call_tool(
+        "mech_board_import", {"workspace": str(selected), "geometry_path": path.name}
+    )
+    assert not result.is_error
+
+
 def test_mcp_tool_annotations():
     from mech.mcp_server import tool_specs
 

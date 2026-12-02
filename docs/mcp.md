@@ -33,7 +33,7 @@ tools; all are `idempotentHint: true`, `openWorldHint: false`.
 | `mech_author` | W | `brief`, `out_dir`, `render?: bool = true` | generate → export → gates → design-report; returns `GateReport.to_dict()` + `report_path` + `renders` (`{kind: dxf\|views, source, png_path, image_sha256}[]` or `{status: "error", detail}` — advisory only, never changes the verdict); the assembly `.views.png` is appended inline as ImageContent | invalid brief, generation/gate exception (fail-closed); a render failure is reported in `renders`, not `isError` |
 | `mech_gates` | W | `brief`, `out_dir`, `workspace` | regenerate + gates against existing artifacts | invalid brief, generation/gate exception |
 | `mech_export_envelope` | W | `brief`, `out_path` | writes `<name>.envelope.json` + `.envelope.provenance.json` (with `anchor_frame`/`step_frame_offset_mm` when the assembly STEP sits beside it); returns anchors + `envelope_sha256` | no harness_anchors, unreadable assembly STEP |
-| `mech_board_import` | R | `geometry_path`, `source_path?` | same payload as `board-import` | missing/malformed geometry, circuit verdict `fail` |
+| `mech_board_import` | R | `workspace`, `geometry_path`, `source_path?` | same payload as `board-import` | missing/malformed geometry, circuit verdict `fail` |
 | `mech_sim_request` | W | `brief`, `out_dir`, `workspace` | same payload as `sim-request`; `brief_path` relative to the workspace | missing `enclosure.ruggedness`, vibration without a board, path outside the workspace |
 | `mech_appearance` | W | `brief`, `out_dir` | same payload as `appearance` | missing `appearance`, path outside the workspace |
 | `mech_board_envelope` | W | `brief`, `out_dir` | same payload as `board-envelope` | missing `enclosure.board`, path outside the workspace |
