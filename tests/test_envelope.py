@@ -12,6 +12,8 @@ import pytest
 from mech.brief import DesignBrief
 from mech.cli import main
 from mech.envelope import envelope_source, write_envelope
+from mech.records import record_decision
+from test_records import _decision  # pyright: ignore[reportPrivateUsage]
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "upstream" / "housing.envelope.json"
 _ANCHOR_KINDS = {"clip", "grommet", "breakout", "other"}
@@ -158,6 +160,23 @@ def test_envelope_decision_refs_validated(
     brief = DesignBrief.model_validate(_with_anchors(enclosure_brief_dict))
     with pytest.raises(ValueError, match="decision_ref"):
         write_envelope(brief, tmp_path / "x.envelope.json", decision_refs=["0" * 64])
+
+
+def test_envelope_uses_selected_workspace_decisions(
+    enclosure_brief_dict: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    workspace = tmp_path / "selected"
+    workspace.mkdir()
+    (workspace / "evidence.json").write_text("{}", encoding="utf-8")
+    decision = record_decision(_decision("evidence.json"), workspace)["record"]["event_id"]
+    brief = DesignBrief.model_validate(_with_anchors(enclosure_brief_dict))
+
+    provenance = write_envelope(
+        brief, workspace / "x.envelope.json", decision_refs=[decision], root=workspace
+    )
+
+    assert provenance["decision_refs"] == [decision]
 
 
 def test_envelope_keepouts_board_and_declared(enclosure_brief_dict: dict[str, Any]) -> None:

@@ -187,7 +187,7 @@ class RespondPayload(_Strict):
 
 
 def liaison_dir(root: Path | None = None) -> Path:
-    return (root or workspace_root()).resolve() / LIAISON_DIR
+    return workspace_path(LIAISON_DIR, root)
 
 
 def _load_request(path: Path) -> tuple[UXRequestV2 | None, str | None]:
@@ -503,7 +503,7 @@ def ux_respond(payload: dict[str, Any], root: Path | None = None) -> dict[str, A
         records_heads=heads,
         responded_at=datetime.now(UTC).isoformat(),
     )
-    out_path = directory / f"{request.id}.ux-response.json"
+    out_path = workspace_path(directory / f"{request.id}.ux-response.json", base)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(
         response.model_dump_json(indent=2, exclude_defaults=False) + "\n",

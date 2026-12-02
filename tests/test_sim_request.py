@@ -124,9 +124,14 @@ def test_mcp_sim_request_is_workspace_relative(
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     brief = {**enclosure_brief_dict}
     brief["enclosure"] = {**brief["enclosure"], "ruggedness": {"ip_code": "IP40"}}
-    result = call_tool("mech_sim_request", {"brief": brief, "out_dir": "sim"})
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    arguments = {"brief": brief, "workspace": str(selected)}
+    assert call_tool("mech_sim_request", {"brief": brief, "out_dir": "sim"}).is_error
+    result = call_tool("mech_sim_request", {**arguments, "out_dir": "sim"})
     assert not result.is_error
-    request = json.loads((tmp_path / "sim" / "demo.ruggedness.sim-request.json").read_text("utf-8"))
+    request = json.loads((selected / "sim" / "demo.ruggedness.sim-request.json").read_text("utf-8"))
     assert request["brief_path"] == "sim/demo.ruggedness.sim.json"
-    outside = call_tool("mech_sim_request", {"brief": brief, "out_dir": str(tmp_path.parent)})
+    assert not (tmp_path / "sim").exists()
+    outside = call_tool("mech_sim_request", {**arguments, "out_dir": str(tmp_path)})
     assert outside.is_error

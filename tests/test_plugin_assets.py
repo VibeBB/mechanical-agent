@@ -76,6 +76,7 @@ def _hook_env() -> dict[str, str]:
 
 
 def test_protect_generated_blocks_step(tmp_path: Path):
+    (tmp_path / "provenance.json").write_text('{"tools":{"build123d":"fixture"}}', encoding="utf-8")
     script = PLUGIN_ROOT / "hooks" / "scripts" / "protect_generated.py"
     payload = json.dumps(
         {

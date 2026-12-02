@@ -50,7 +50,7 @@ def appearance_payload(brief: DesignBrief) -> dict[str, Any]:
 
 
 def write_appearance(
-    brief: DesignBrief, out_dir: Path, brief_path: Path | None = None
+    brief: DesignBrief, out_dir: Path, brief_path: Path | None = None, *, root: Path | None = None
 ) -> dict[str, Any]:
     """Write ``<name>.mech-appearance.json`` and return its path and sha256."""
     payload = appearance_payload(brief)
@@ -62,7 +62,7 @@ def write_appearance(
     from .workspace import workspace_root
 
     sources = [brief_path] if brief_path is not None else []
-    provenance = _envelope.write_envelope(path, "mech", sources, workspace_root())
+    provenance = _envelope.write_envelope(path, "mech", sources, root or workspace_root())
     return {
         "verdict": "pass",
         "design": brief.name,

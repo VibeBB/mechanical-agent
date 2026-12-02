@@ -24,6 +24,7 @@ from typing import Any
 
 from .brief import DesignBrief
 from .records import sha256_file
+from .workspace import workspace_path, workspace_root
 
 
 def envelope_source(brief: DesignBrief) -> dict[str, object]:
@@ -76,14 +77,13 @@ def _keepouts(brief: DesignBrief) -> list[dict[str, object]]:
     return boxes
 
 
-def _validate_decision_refs(decision_refs: list[str], brief_path: Path | None) -> list[str]:
+def _validate_decision_refs(decision_refs: list[str], root: Path) -> list[str]:
     """Each ref must be an event_id line in observations/mech/decisions.jsonl."""
     if not decision_refs:
         return []
     from .records import RECORDS_DIR, event_ids
-    from .workspace import workspace_root
 
-    log = workspace_root() / RECORDS_DIR / "decisions.jsonl"
+    log = workspace_path(root / RECORDS_DIR / "decisions.jsonl", root)
     known = event_ids(log)
     missing = [ref for ref in decision_refs if ref not in known]
     if missing:
@@ -98,6 +98,7 @@ def write_envelope(
     brief_path: Path | None = None,
     design_report_path: Path | None = None,
     decision_refs: list[str] | None = None,
+    root: Path | None = None,
 ) -> dict[str, Any]:
     """Write `<name>.envelope.json` plus a `<name>.envelope.provenance.json` sidecar.
 
@@ -144,11 +145,11 @@ def write_envelope(
         except Exception as exc:
             raise ValueError(f"cannot read assembly STEP {assembly_step}: {exc}") from exc
     from . import _envelope
-    from .workspace import workspace_root
 
+    root = root or workspace_root()
     sources = [path for path in (brief_path, report_path) if path is not None]
-    provenance.update(_envelope.write_envelope(out_path, "mech", sources, workspace_root()))
-    refs = _validate_decision_refs(list(decision_refs or []), brief_path)
+    refs = _validate_decision_refs(list(decision_refs or []), root)
+    provenance.update(_envelope.write_envelope(out_path, "mech", sources, root))
     provenance["decision_refs"] = sorted({*provenance["decision_refs"], *refs})
     sidecar = out_path.with_suffix(".provenance.json")
     sidecar.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")

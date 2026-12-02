@@ -50,7 +50,12 @@ from .standards import (
     MATERIALS,
     PROCESS_LIMITS,
 )
-from .workspace import reject_symlinks, workspace_path, workspace_root
+from .workspace import (
+    reject_symlinks,
+    selected_workspace,
+    workspace_path,
+    workspace_schema,
+)
 
 _SCHEMAS: dict[str, dict[str, Any]] = {
     "mech_doctor": {
@@ -432,13 +437,13 @@ def _image_content(path: Path) -> types.ImageContent | None:
     )
 
 
-def _path_arg(arguments: dict[str, Any], key: str) -> Path:
-    return workspace_path(arguments[key])
+def _path_arg(arguments: dict[str, Any], key: str, root: Path | None) -> Path:
+    return workspace_path(arguments[key], root)
 
 
-def _optional_path_arg(arguments: dict[str, Any], key: str) -> Path | None:
+def _optional_path_arg(arguments: dict[str, Any], key: str, root: Path | None) -> Path | None:
     value = arguments.get(key)
-    return workspace_path(value) if value else None
+    return workspace_path(value, root) if value else None
 
 
 def _standards_payload(kind: str) -> dict[str, Any]:
@@ -471,7 +476,7 @@ def _standards_payload(kind: str) -> dict[str, Any]:
     }
 
 
-def _run_pipeline(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+def _run_pipeline(name: str, arguments: dict[str, Any], root: Path) -> types.CallToolResult:
     """Heavy commands: brief-authoring path (may import the CAD kernel)."""
     from .brief import DesignBrief
     from .export import export_design
@@ -480,7 +485,7 @@ def _run_pipeline(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
     from .report import write_report
 
     brief = DesignBrief.model_validate(arguments["brief"])
-    out_dir = _path_arg(arguments, "out_dir")
+    out_dir = workspace_path(arguments["out_dir"], root)
     reject_symlinks(out_dir)
     design = generate(brief)
     if name == "mech_author":
@@ -493,9 +498,9 @@ def _run_pipeline(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         brief,
         design,
         out_dir,
-        board_geometry_path=resolve_source(brief, workspace_root(), confine=True),
-        sim_response_path=resolve_response(brief, workspace_root(), confine=True),
-        cmf_path=resolve_cmf(brief, workspace_root(), confine=True),
+        board_geometry_path=resolve_source(brief, root, confine=True),
+        sim_response_path=resolve_response(brief, root, confine=True),
+        cmf_path=resolve_cmf(brief, root, confine=True),
     )
     renders: list[dict[str, Any]] | dict[str, Any] | None = None
     if name == "mech_author" and bool(arguments.get("render", True)):
@@ -527,14 +532,19 @@ def _run_pipeline(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
     return result
 
 
-_VRP_TOOLS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+_VRP_TOOLS: dict[str, Callable[[dict[str, Any], Path], dict[str, Any]]] = {
+    "mech_record_decision": record_decision,
+    "mech_record_impression": record_impression,
+    "mech_record_vision_review": record_vision_review,
+    "mech_records_status": lambda _arguments, root: records_summary(root),
     "mech_record_reconcile": record_reconcile,
     "mech_record_insight": record_insight,
     "mech_record_song_receipt": record_song_receipt,
     "mech_record_read": record_read,
-    "mech_records_digest": lambda _arguments: records_digest(),
+    "mech_records_digest": lambda _arguments, root: records_digest(root),
     "mech_records_search": records_search,
 }
+_LIAISON_TOOLS = {"mech_ux_inbox", "mech_ux_respond"}
 
 
 def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
@@ -550,26 +560,19 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
                 is_error=True,
             )
     try:
+        root = selected_workspace(arguments.get("workspace")) if name in _WORKSPACE_TOOLS else None
         if name == "mech_doctor":
             return _ok(run_doctor())
-        if name == "mech_record_decision":
-            return _ok(record_decision(arguments))
-        if name == "mech_record_impression":
-            return _ok(record_impression(arguments))
-        if name == "mech_record_vision_review":
-            return _ok(record_vision_review(arguments))
-        if name == "mech_records_status":
-            return _ok(records_summary())
         if name in _VRP_TOOLS:
-            return _ok(_VRP_TOOLS[name](arguments))
-        if name == "mech_ux_inbox":
-            from .liaison import ux_inbox
+            scoped = dict(arguments)
+            root = selected_workspace(scoped.pop("workspace", None))
+            return _ok(_VRP_TOOLS[name](scoped, root))
+        if name in _LIAISON_TOOLS:
+            from .liaison import ux_inbox, ux_respond
 
-            return _ok(ux_inbox())
-        if name == "mech_ux_respond":
-            from .liaison import ux_respond
-
-            return _ok(ux_respond(dict(arguments)))
+            scoped = dict(arguments)
+            root = selected_workspace(scoped.pop("workspace", None))
+            return _ok(ux_inbox(root) if name == "mech_ux_inbox" else ux_respond(scoped, root))
         if name == "mech_standards":
             return _ok(_standards_payload(arguments["kind"]))
         if name == "mech_fit_lookup":
@@ -608,7 +611,7 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         if name == "mech_board_import":
             from .board_geometry import load_geometry, sha256_file, suggest_board
 
-            geometry_path = _path_arg(arguments, "geometry_path")
+            geometry_path = _path_arg(arguments, "geometry_path", root)
             source = arguments.get("source_path") or str(arguments["geometry_path"])
             suggestion = suggest_board(
                 load_geometry(geometry_path), str(source), sha256_file(geometry_path)
@@ -619,33 +622,34 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
             from .sim_request import write_sim_request
 
             brief = DesignBrief.model_validate(arguments["brief"])
-            out_dir = _path_arg(arguments, "out_dir")
+            out_dir = workspace_path(arguments["out_dir"], root)
             reject_symlinks(out_dir)
-            return _ok(write_sim_request(brief, out_dir, root=workspace_root()))
+            return _ok(write_sim_request(brief, out_dir, root=root))
         if name == "mech_appearance":
             from .appearance import write_appearance
             from .brief import DesignBrief
 
             brief = DesignBrief.model_validate(arguments["brief"])
-            out_dir = _path_arg(arguments, "out_dir")
+            out_dir = _path_arg(arguments, "out_dir", root)
             reject_symlinks(out_dir)
-            return _ok(write_appearance(brief, out_dir))
+            return _ok(write_appearance(brief, out_dir, root=root))
         if name == "mech_board_envelope":
             from .board_envelope import write_board_envelope
             from .brief import DesignBrief
 
             brief = DesignBrief.model_validate(arguments["brief"])
-            out_dir = _path_arg(arguments, "out_dir")
+            out_dir = _path_arg(arguments, "out_dir", root)
             reject_symlinks(out_dir)
-            return _ok(write_board_envelope(brief, out_dir))
+            return _ok(write_board_envelope(brief, out_dir, root=root))
         if name == "mech_export_envelope":
             from .brief import DesignBrief
             from .envelope import write_envelope
 
             brief = DesignBrief.model_validate(arguments["brief"])
-            out_path_arg = _path_arg(arguments, "out_path")
+            out_path_arg = _path_arg(arguments, "out_path", root)
             reject_symlinks(out_path_arg)
-            out_path = write_envelope(brief, out_path_arg)
+            workspace_path(out_path_arg.with_suffix(".provenance.json"), root)
+            out_path = write_envelope(brief, out_path_arg, root=root)
             return _ok(
                 {
                     "verdict": "pass",
@@ -655,12 +659,12 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
                 }
             )
         if name in ("mech_author", "mech_gates"):
-            return _run_pipeline(name, arguments)
+            return _run_pipeline(name, arguments, selected_workspace(arguments.get("workspace")))
         if name == "mech_dxf_lint":
             from .dxf_lint import lint_file
 
-            drawing_path = _path_arg(arguments, "drawing_path")
-            output_path = _optional_path_arg(arguments, "output_path")
+            drawing_path = _path_arg(arguments, "drawing_path", root)
+            output_path = _optional_path_arg(arguments, "output_path", root)
             if output_path is not None:
                 reject_symlinks(output_path)
             report = lint_file(
@@ -671,9 +675,12 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         if name == "mech_render":
             from .render import render_dxf
 
-            dxf_path = _path_arg(arguments, "dxf_path")
-            out_path = _optional_path_arg(arguments, "out_path")
-            baseline_path = _optional_path_arg(arguments, "baseline_path")
+            dxf_path = _path_arg(arguments, "dxf_path", root)
+            out_path = _optional_path_arg(arguments, "out_path", root) or dxf_path.with_suffix(
+                ".png"
+            )
+            workspace_path(out_path.with_suffix(".svg"), root)
+            baseline_path = _optional_path_arg(arguments, "baseline_path", root)
             for path in (out_path, baseline_path):
                 if path is not None:
                     reject_symlinks(path)
@@ -707,16 +714,20 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
             from .cli import section_payload
             from .views import render_section
 
-            step_path = _path_arg(arguments, "step")
-            baseline_path = _optional_path_arg(arguments, "baseline_path")
+            step_path = _path_arg(arguments, "step", root)
+            baseline_path = _optional_path_arg(arguments, "baseline_path", root)
             if baseline_path is not None:
                 reject_symlinks(baseline_path)
             offset = arguments.get("offset_mm", 0.0)
             if isinstance(offset, bool) or not isinstance(offset, int | float):
                 return _error("offset_mm must be a number")
+            axis = str(arguments.get("axis", ""))
+            if axis in {"x", "y", "z"}:
+                for ext in ("svg", "png"):
+                    workspace_path(step_path.with_suffix(f".section-{axis}.{ext}"), root)
             section = render_section(
                 step_path,
-                axis=str(arguments.get("axis", "")),
+                axis=axis,
                 offset_mm=float(offset),
                 baseline_path=baseline_path,
             )
@@ -733,12 +744,14 @@ def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         if name == "mech_render_views":
             from .views import render_views
 
-            step_path = _path_arg(arguments, "step")
-            envelope_path = _optional_path_arg(arguments, "envelope")
-            baseline_path = _optional_path_arg(arguments, "baseline_path")
+            step_path = _path_arg(arguments, "step", root)
+            envelope_path = _optional_path_arg(arguments, "envelope", root)
+            baseline_path = _optional_path_arg(arguments, "baseline_path", root)
             for extra in (envelope_path, baseline_path):
                 if extra is not None:
                     reject_symlinks(extra)
+            for ext in ("svg", "png"):
+                workspace_path(step_path.with_suffix(f".views.{ext}"), root)
             views = render_views(
                 step_path, envelope_path=envelope_path, baseline_path=baseline_path
             )
@@ -810,12 +823,22 @@ _ANNOTATIONS: dict[str, types.ToolAnnotations] = {
 }
 
 
+_WORKSPACE_TOOLS = (
+    set(_VRP_TOOLS)
+    | _LIAISON_TOOLS
+    | {"mech_dxf_lint"}
+    | {name for name, annotation in _ANNOTATIONS.items() if not annotation.read_only_hint}
+)
+
+
 def tool_specs() -> list[types.Tool]:
     return [
         types.Tool(
             name=name,
             description=_DESCRIPTIONS[name],
-            input_schema=_SCHEMAS[name],
+            input_schema=(
+                workspace_schema(_SCHEMAS[name]) if name in _WORKSPACE_TOOLS else _SCHEMAS[name]
+            ),
             annotations=_ANNOTATIONS[name],
         )
         for name in _SCHEMAS

@@ -15,9 +15,11 @@ operators (redirects, tee, cp/mv destinations, dd, sed -i, rm, mkdir, chmod,
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import sys
+from pathlib import Path
 from typing import Any, cast
 
 ARTIFACT_SUFFIXES = (
@@ -29,10 +31,8 @@ ARTIFACT_SUFFIXES = (
     ".dxf_lint.json",
     ".svg",
     ".png",
-    ".ux-response.json",
     ".mech-appearance.json",
     ".mech-board-envelope.json",
-    ".bard-song.json",
 )
 ARTIFACT_NAMES = (
     "decisions.jsonl",
@@ -95,13 +95,77 @@ def _path_values(tool_input: dict[str, Any]) -> list[str]:
     return values
 
 
-def _is_protected(value: str) -> bool:
+def _patch_paths(tool_input: dict[str, Any]) -> list[str]:
+    prefixes = (
+        "*** Update File:",
+        "*** Add File:",
+        "*** Delete File:",
+        "*** Move to:",
+        "+++ b/",
+        "--- a/",
+    )
+    patch = tool_input.get("patch")
+    paths = _path_values(tool_input)
+    if isinstance(patch, str):
+        paths.extend(
+            line[len(prefix) :].strip()
+            for line in patch.splitlines()
+            for prefix in prefixes
+            if line.startswith(prefix)
+        )
+    return paths
+
+
+def _owns_liaison_response(value: str, root: Path) -> bool:
+    path = Path(value.replace("\\", "/"))
+    if path.parent.name != "liaison" or not path.name.endswith(".ux-response.json"):
+        return False
+    stem = path.name.removesuffix(".ux-response.json")
+    for candidate, field in (
+        (path.with_name(f"{stem}.ux-request.json"), "target_agent"),
+        (path, "responder"),
+    ):
+        try:
+            candidate = (root / candidate).resolve()
+            candidate.relative_to(root.resolve())
+            envelope: object = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if isinstance(envelope, dict):
+            owner = cast(dict[str, object], envelope).get(field)
+            if isinstance(owner, str):
+                return owner == "mech"
+    return False
+
+
+def _is_protected(value: str, root: Path) -> bool:
+    if _owns_liaison_response(value, root):
+        return True
     normalized = value.replace("\\", "/").lower()
     base = normalized.rsplit("/", 1)[-1]
-    return base.endswith(ARTIFACT_SUFFIXES) or base in ARTIFACT_NAMES
+    parts = normalized.strip("/").split("/")
+    if base.endswith(".jsonl") or base == "records-status.json":
+        return parts[-3:-1] == ["observations", "mech"]
+    if base.endswith((".mech-appearance.json", ".mech-board-envelope.json")):
+        return True
+    directory = (root / Path(value.replace("\\", "/"))).parent
+    return ("mech" in parts[:-1] or _has_mechanical_output(directory)) and (
+        base.endswith(ARTIFACT_SUFFIXES) or base in ARTIFACT_NAMES
+    )
 
 
-def _is_artifact_write(payload: dict[str, Any]) -> bool:
+def _has_mechanical_output(directory: Path) -> bool:
+    try:
+        data: object = json.loads((directory / "provenance.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    tool_versions = cast(dict[str, object], data).get("tools")
+    return isinstance(tool_versions, dict) and "build123d" in tool_versions
+
+
+def _is_artifact_write(payload: dict[str, Any], root: Path) -> bool:
     tool_name = payload.get("tool_name")
     if tool_name not in WRITE_TOOLS:
         return False
@@ -110,8 +174,8 @@ def _is_artifact_write(payload: dict[str, Any]) -> bool:
         return False
     tool_input = cast(dict[str, Any], tool_input)
     if tool_name == "apply_patch":
-        return any(_is_protected(value) for value in _strings(tool_input))
-    if not any(_is_protected(value) for value in _path_values(tool_input)):
+        return any(_is_protected(value, root) for value in _patch_paths(tool_input))
+    if not any(_is_protected(value, root) for value in _path_values(tool_input)):
         return False
     action = tool_input.get("command") or tool_input.get("action")
     if isinstance(action, str):
@@ -130,7 +194,7 @@ def _command_name(token: str) -> str:
     return token.rsplit("/", 1)[-1]
 
 
-def _terminal_write_target(command: str) -> str | None:
+def _terminal_write_target(command: str, root: Path) -> str | None:
     try:
         tokens = shlex.split(command, posix=True)
     except ValueError:
@@ -142,14 +206,14 @@ def _terminal_write_target(command: str) -> str | None:
             i += 1
             continue
         if token in {">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"}:
-            if i + 1 < len(tokens) and _is_protected(tokens[i + 1]):
+            if i + 1 < len(tokens) and _is_protected(tokens[i + 1], root):
                 return tokens[i + 1]
             i += 2
             continue
         redirect = re.match(r"^(\d*|&)>(>?)([^&].*)?$", token)
         if redirect is not None:
             target = redirect.group(3) or (tokens[i + 1] if i + 1 < len(tokens) else "")
-            if _is_protected(target):
+            if _is_protected(target, root):
                 return target
             i += 2 if not redirect.group(3) else 1
             continue
@@ -162,7 +226,7 @@ def _terminal_write_target(command: str) -> str | None:
         if name == "dd":
             j = i + 1
             while j < len(tokens) and tokens[j] not in COMMAND_SEPARATORS:
-                if tokens[j].startswith("of=") and _is_protected(tokens[j][3:]):
+                if tokens[j].startswith("of=") and _is_protected(tokens[j][3:], root):
                     return tokens[j][3:]
                 j += 1
             i = j
@@ -179,7 +243,7 @@ def _terminal_write_target(command: str) -> str | None:
                 j += 1
             if in_place:
                 for operand in _operands(args):
-                    if _is_protected(operand):
+                    if _is_protected(operand, root):
                         return operand
             i = j
             continue
@@ -193,7 +257,7 @@ def _terminal_write_target(command: str) -> str | None:
             if name in LAST_OPERAND_WRITES:
                 operands = operands[-1:] if operands else []
             for operand in operands:
-                if _is_protected(operand):
+                if _is_protected(operand, root):
                     return operand
             i = j
             continue
@@ -201,7 +265,7 @@ def _terminal_write_target(command: str) -> str | None:
     return None
 
 
-def _is_terminal_write(payload: dict[str, Any]) -> str | None:
+def _is_terminal_write(payload: dict[str, Any], root: Path) -> str | None:
     if payload.get("tool_name") != "terminal":
         return None
     tool_input = payload.get("tool_input")
@@ -210,7 +274,7 @@ def _is_terminal_write(payload: dict[str, Any]) -> str | None:
     command = cast(dict[str, Any], tool_input).get("command")
     if not isinstance(command, str):
         return None
-    return _terminal_write_target(command)
+    return _terminal_write_target(command, root)
 
 
 def main() -> int:
@@ -223,7 +287,10 @@ def main() -> int:
         print("invalid hook input: not an object", file=sys.stderr)
         return 2
     payload = cast(dict[str, Any], payload)
-    if _is_artifact_write(payload):
+    root = Path(
+        str(payload.get("working_dir") or os.environ.get("OPENHANDS_PROJECT_DIR") or ".")
+    ).resolve()
+    if _is_artifact_write(payload, root):
         print(
             "generated artifacts (.step/.stl/.3mf/.dxf/.svg/.png,"
             " design-report.json, VRP logs, *.ux-response.json, liaison/*.bard-song.json) are"
@@ -233,7 +300,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    target = _is_terminal_write(payload)
+    target = _is_terminal_write(payload, root)
     if target is not None:
         print(
             f"generated artifacts may not be written through the terminal: {target}",
