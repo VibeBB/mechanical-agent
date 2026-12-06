@@ -458,8 +458,8 @@ def test_mcp_render_views_fail_closed(tmp_path: Path, monkeypatch: pytest.Monkey
     ).is_error
 
 
-def test_screen_basis_matches_project_to_viewport() -> None:
-    # u = normalize(up x dir), v = dir x u — same basis project_to_viewport uses.
+def test_screen_basis_matches_drawing_view() -> None:
+    # u = normalize(up x dir), v = dir x u — same basis drawing_view uses.
     from mech.views import _project_point, _screen_basis
 
     # front: viewer at -Y (direction (0,-1,0)), up +Z → +X right, +Z up

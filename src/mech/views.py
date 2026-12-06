@@ -1,7 +1,7 @@
 """Project a STEP model into a 2x2 engineering views sheet (SVG + PNG).
 
 Four orthographic views (front, top, right, isometric) are computed with
-build123d's ``Compound.project_to_viewport``: visible edges are drawn
+build123d's ``Compound.drawing_view``: visible edges are drawn
 solid, hidden edges thin dashed gray. The sheet uses the standard
 **third-angle** arrangement — top above front, right-side view beside
 front, isometric in the spare corner — i.e. row 1 = [top, isometric],
@@ -21,7 +21,7 @@ Axis conventions (verified by ``tests/test_render.py``):
   screen +y is model +Z (the left edge borders the front view's right
   edge, as third-angle requires).
 
-``project_to_viewport`` returns edge geometry in the viewport plane with
+``drawing_view`` returns edge geometry in the viewport plane with
 the look-at point as 2D origin, so a model point ``p`` maps to
 ``((p - center) . u, (p - center) . v)`` with ``u = normalize(up x dir)``
 and ``v = dir x u`` — the same basis the envelope anchor overlay uses.
@@ -118,7 +118,7 @@ def _cross(
 def _screen_basis(
     direction: tuple[float, float, float], up: tuple[float, float, float]
 ) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-    """Screen x/y basis vectors matching ``project_to_viewport``: u = up x dir, v = dir x u."""
+    """Screen x/y basis vectors matching ``drawing_view``: u = up x dir, v = dir x u."""
     d = _norm(direction)
     u = _norm(_cross(up, d))
     v = _cross(d, u)
@@ -167,12 +167,12 @@ def _view_geometry(
         center[2] + d[2] * distance,
     )
     try:
-        visible, hidden = compound.project_to_viewport(origin, up, look_at=tuple(center))
+        drawing = compound.drawing_view(origin, up, look_at=center)
     except Exception as exc:
         raise RenderError(f"projection failed: {exc}") from exc
     return (
-        [_edge_polyline(edge) for edge in visible],
-        [_edge_polyline(edge) for edge in hidden],
+        [_edge_polyline(edge) for edge in drawing.visible],
+        [_edge_polyline(edge) for edge in drawing.hidden],
     )
 
 
