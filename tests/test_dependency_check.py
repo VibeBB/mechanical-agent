@@ -59,7 +59,7 @@ def test_lock_versions_cover_direct_deps():
     deps = dependency_names(project_data(ROOT))
     missing = [name for name in deps if name not in versions]
     assert missing == []
-    assert versions["build123d"] == "0.13.0"
+    assert versions["build123d"] == exact_dependency_version(project_data(ROOT), "build123d")
     assert versions["openhands-sdk"] == exact_dependency_version(
         project_data(ROOT), "openhands-sdk"
     )
@@ -67,7 +67,7 @@ def test_lock_versions_cover_direct_deps():
 
 
 def test_uv_pin_parsed():
-    assert uv_version_pin(ROOT) == "==0.13.10"
+    assert uv_version_pin(ROOT) == "==0.13.13"
 
 
 def test_workflow_files_have_expected_suffixes():
@@ -77,7 +77,7 @@ def test_workflow_files_have_expected_suffixes():
 
 def test_docker_arg_pins_parsed():
     args = docker_arg_pins(ROOT)
-    assert args["UV_VERSION"] == "0.13.10"
+    assert args["UV_VERSION"] == "0.13.13"
 
 
 def test_docker_arg_matches_uv_pin():

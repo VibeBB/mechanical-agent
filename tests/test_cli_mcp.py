@@ -165,10 +165,13 @@ def test_mcp_rejects_paths_outside_workspace(
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(workspace))
-    traversal = call_tool("mech_render", {"dxf_path": "../outside.dxf"})
+    traversal = call_tool(
+        "mech_render", {"workspace": str(workspace), "dxf_path": "../outside.dxf"}
+    )
     absolute = call_tool(
         "mech_export_envelope",
         {
+            "workspace": str(workspace),
             "brief": enclosure_brief_dict,
             "out_path": str(tmp_path / "outside.envelope.json"),
         },
@@ -186,6 +189,8 @@ def test_mcp_export_envelope_accepts_relative_workspace_path(
     from mech.mcp_server import call_tool
 
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
     brief = {
         **enclosure_brief_dict,
         "harness_anchors": [
@@ -194,11 +199,66 @@ def test_mcp_export_envelope_accepts_relative_workspace_path(
     }
     result = call_tool(
         "mech_export_envelope",
-        {"brief": brief, "out_path": "contracts/demo.envelope.json"},
+        {"workspace": str(selected), "brief": brief, "out_path": "contracts/demo.envelope.json"},
     )
 
     assert not result.is_error
-    assert (tmp_path / "contracts" / "demo.envelope.json").is_file()
+    assert (selected / "contracts" / "demo.envelope.json").is_file()
+
+
+def test_mcp_gate_checks_use_selected_workspace(
+    enclosure_brief_dict: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    from mech import gates
+    from mech.mcp_server import call_tool
+
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    original = gates.run_gates
+
+    def run_gates(*args: Any, **kwargs: Any):
+        assert kwargs["workspace"] == selected
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gates, "run_gates", run_gates)
+    result = call_tool(
+        "mech_author",
+        {
+            "workspace": str(selected),
+            "brief": enclosure_brief_dict,
+            "out_dir": "out",
+            "render": False,
+        },
+    )
+    assert not result.is_error
+
+
+def test_mcp_board_import_uses_selected_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from mech import board_geometry
+    from mech.mcp_server import call_tool
+
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    path = selected / "board.json"
+    path.write_text("{}", encoding="utf-8")
+
+    def load_geometry(geometry_path: Path):
+        assert geometry_path == path
+        return object()
+
+    monkeypatch.setattr(board_geometry, "load_geometry", load_geometry)
+    suggestion: dict[str, Any] = {"board": {}}
+
+    def suggest_board(*_args: object) -> dict[str, Any]:
+        return suggestion
+
+    monkeypatch.setattr(board_geometry, "suggest_board", suggest_board)
+    result = call_tool(
+        "mech_board_import", {"workspace": str(selected), "geometry_path": path.name}
+    )
+    assert not result.is_error
 
 
 def test_mcp_tool_annotations():
@@ -329,7 +389,9 @@ def test_mcp_author_inline_views_image(tmp_path: Path, monkeypatch: pytest.Monke
     brief_dict = json.loads(
         (Path(__file__).resolve().parent.parent / "examples" / "enclosure.brief.json").read_text()
     )
-    result = call_tool("mech_author", {"brief": brief_dict, "out_dir": str(tmp_path / "out")})
+    result = call_tool(
+        "mech_author", {"brief": brief_dict, "out_dir": "out", "workspace": str(tmp_path)}
+    )
     assert not result.is_error
     images = [c for c in result.content if isinstance(c, types.ImageContent)]
     assert len(images) == 1 and images[0].mime_type == "image/png"

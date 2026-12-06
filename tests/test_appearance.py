@@ -247,12 +247,20 @@ def test_mcp_appearance(
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     result = call_tool(
         "mech_appearance",
-        {"brief": {**enclosure_brief_dict, "appearance": _appearance()}, "out_dir": "out"},
+        {
+            "workspace": str(tmp_path),
+            "brief": {**enclosure_brief_dict, "appearance": _appearance()},
+            "out_dir": "out",
+        },
     )
     assert not result.is_error
     assert (tmp_path / "out" / "demo.mech-appearance.json").is_file()
     outside = call_tool(
         "mech_appearance",
-        {"brief": {**enclosure_brief_dict, "appearance": _appearance()}, "out_dir": "/etc/x"},
+        {
+            "workspace": str(tmp_path),
+            "brief": {**enclosure_brief_dict, "appearance": _appearance()},
+            "out_dir": "/etc/x",
+        },
     )
     assert outside.is_error

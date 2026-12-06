@@ -1,5 +1,47 @@
 # Dependency updates
 
+## 2026-12-06 tooling update
+
+- Server-image publish remains blocked upstream. SDK 1.66.0 installs npm
+  12.2.2 in ACP Node (bundled tar 7.5.22) and locks
+  nodejs-wheel-binaries 24.19.0 (tar 7.5.16). Its code-server 4.145.0
+  pin is not replaced: the latest 4.146.0 Linux x64 archive still contains
+  tar 7.5.22, ws 8.21.0 alongside 8.23.0, and cross-spawn 7.0.6. The
+  current scan reports fixes at tar 7.5.24 for some advisories and 8.0.2
+  for others, ws 8.23.0 on the 8.x line, and cross-spawn 7.1.1 on the 7.x
+  line. The editor update does not clear the findings. Keep scan policy
+  and npm internals unchanged; recheck the upstream bundles on release.
+
+- [build123d 0.14.0](https://github.com/gumyr/build123d/releases/tag/v0.14.0):
+  use `drawing_view` for deduplicated visible and hidden drawing edges and
+  adopt the STEP export fixes. Keep the existing enclosure and mechanism
+  generators; they do not need the new sheet-metal or projection operations.
+
+- [uv 0.13.11](https://github.com/astral-sh/uv/releases/tag/0.13.11),
+  [0.13.12](https://github.com/astral-sh/uv/releases/tag/0.13.12), and
+  [0.13.13](https://github.com/astral-sh/uv/releases/tag/0.13.13): adopt
+  credential selection/redaction, archive extraction, and resolver fixes
+  through the existing required version. Keep preview indexes and lockfile
+  features disabled; no package-index migration or Pyodide build is needed.
+  The managed Python refresh does not change the selected Python minor.
+- [Harden-Runner v2.24.0](https://github.com/step-security/harden-runner/releases/tag/v2.24.0):
+  adopt the network attribution, DNS, and cache-mode fixes without changing
+  network policy or enabling the enterprise Secure Registry.
+- [setup-uv v10.4.1](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.1)
+  and [v10.4.2](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2):
+  adopt the checksum refresh and version-manifest mirror fix. Keep the current
+  mirror policy and resolve the version from the project pin where configured.
+
+- [Trivy 0.77.0](https://github.com/aquasecurity/trivy/compare/v0.76.2...v0.77.0):
+  adopt containerd image export, Node lockfile parsing, and secret detection
+  fixes through the binary update. Keep existing scanners, severities, and
+  exception handling; the new crypto scanner is not enabled.
+- [OpenHands SDK and tools 1.66.0](https://github.com/OpenHands/software-agent-sdk/releases/tag/v1.66.0):
+  adopt the pause and condensation fixes for SDK conversations, URL-safe
+  Fernet derivation, and fail-closed settings reads in server builds. Existing
+  encrypted tokens retain the same key bytes. Keep the configured models and
+  gateway metadata behavior; this update does not deploy the remote server.
+
 This document records the pinned versions in use, where they come from, and
 the adoption decision for each. Update it in the same change that touches
 `pyproject.toml`, a workflow pin, or a new external source.

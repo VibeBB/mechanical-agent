@@ -325,7 +325,9 @@ def _sim_ruggedness_checks(
 # --- circuit board geometry ------------------------------------------------
 
 
-def _board_geometry_checks(brief: DesignBrief, geometry_path: Path | None) -> list[GateCheck]:
+def _board_geometry_checks(
+    brief: DesignBrief, geometry_path: Path | None, root: Path | None = None
+) -> list[GateCheck]:
     from .board_geometry import (
         DIMENSION_TOL_MM,
         HOLE_TOL_MM,
@@ -367,7 +369,9 @@ def _board_geometry_checks(brief: DesignBrief, geometry_path: Path | None) -> li
     from ._envelope import check_envelope
     from .workspace import workspace_root
 
-    status, detail = check_envelope(geometry_path, "circuit", workspace_root(), source.sha256)
+    status, detail = check_envelope(
+        geometry_path, "circuit", root or workspace_root(), source.sha256
+    )
     checks.append(GateCheck("import_provenance", "board_geometry", status, detail=detail))
     for subject, declared, measured in (
         ("width", board.width_mm, geometry.width_mm),
@@ -786,7 +790,7 @@ def run_gates(
     checks += _kernel_checks(design)
     checks += _interference_checks(design)
     checks += _board_envelope_checks(brief)
-    checks += _board_geometry_checks(brief, board_geometry_path)
+    checks += _board_geometry_checks(brief, board_geometry_path, workspace)
     checks += _sim_ruggedness_checks(brief, sim_response_path, workspace)
     checks += _cmf_checks(brief, cmf_path)
     checks += _harness_anchor_checks(brief, design)

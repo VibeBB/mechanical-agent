@@ -495,6 +495,32 @@ def test_respond_questions_items_nonempty(ws: Path) -> None:
         liaison.ux_respond(_respond_payload("req-q", status="accepted", questions_for_user=[""]))
 
 
+def test_mcp_respond_writes_to_selected_workspace(ws: Path) -> None:
+    from mech.mcp_server import call_tool
+
+    root = ws / "selected"
+    root.mkdir()
+    _write_request(root, "req-answer")
+    assert call_tool("mech_ux_inbox", {}).is_error
+    result = call_tool(
+        "mech_ux_respond",
+        {**_respond_payload("req-answer", status="accepted"), "workspace": str(root)},
+    )
+    assert not result.is_error
+    assert (root / "liaison/req-answer.ux-response.json").is_file()
+    assert not (ws / "liaison").exists()
+
+    outside = ws / "outside"
+    (root / "liaison/req-answer.ux-response.json").unlink()
+    (root / "liaison/req-answer.ux-response.json").symlink_to(outside)
+    result = call_tool(
+        "mech_ux_respond",
+        {**_respond_payload("req-answer", status="accepted"), "workspace": str(root)},
+    )
+    assert result.is_error
+    assert not outside.exists()
+
+
 def test_event_ids_refuse_a_broken_chain(ws: Path) -> None:
     decision = _decision_event(ws)
     log = records.records_dir(ws) / "decisions.jsonl"
