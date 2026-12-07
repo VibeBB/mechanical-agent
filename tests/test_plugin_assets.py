@@ -25,6 +25,7 @@ def test_mcp_config():
     assert mech["command"] == "sh"
     assert "mech_launcher.py" in " ".join(mech["args"])
     assert "mcp_server" in " ".join(mech["args"])
+    assert "OH_PERSISTENCE_DIR" not in json.dumps(mech)
 
 
 def test_hooks_config():
