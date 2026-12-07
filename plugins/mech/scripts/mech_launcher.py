@@ -49,12 +49,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 if TYPE_CHECKING:
-    from plugins.mech.scripts import mech_release_image
+    from plugins.mech.scripts import mech_release_image, workspace_broker
 else:
     scripts_dir = str(Path(__file__).resolve().parent)
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
     import mech_release_image
+    import workspace_broker
 
 _MODULES = {
     "mcp_server": "mech.mcp_server",
@@ -439,7 +440,14 @@ def _container_user() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
 
-def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list[str]:
+def _docker_argv(
+    image: str,
+    source: Path | None,
+    inner_argv: list[str],
+    *,
+    broker: bool = False,
+    workspace_path: Path | None = None,
+) -> list[str]:
     workdir = os.environ.get("OPENHANDS_PROJECT_DIR") or os.getcwd()
     argv = [
         "docker",
@@ -455,12 +463,18 @@ def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list
         "no-new-privileges",
         "--user",
         _container_user(),
-        "-v",
-        f"{workdir}:{workdir}",
-        "-w",
-        workdir,
-        "-e",
-        f"OPENHANDS_PROJECT_DIR={workdir}",
+        *(
+            workspace_broker.workspace_args(workspace_path)
+            if broker
+            else [
+                "-v",
+                f"{workdir}:{workdir}",
+                "-w",
+                workdir,
+                "-e",
+                f"OPENHANDS_PROJECT_DIR={workdir}",
+            ]
+        ),
     ]
     if source is not None:
         argv += ["-v", f"{source}:{_CONTAINER_SRC}:ro", "-e", f"PYTHONPATH={_CONTAINER_SRC}"]
@@ -485,8 +499,31 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
     return 1
 
 
+def _serve_mcp() -> int:
+    plugin_root = Path(__file__).resolve().parents[1]
+
+    def command(workspace: Path | None) -> list[str]:
+        pin = _ensure_image(plugin_root)
+        image = pin["ref"]
+        assert isinstance(image, str)
+        return _docker_argv(
+            image,
+            None,
+            [
+                "python",
+                *workspace_broker.worker_args(_MODULES["mcp_server"], "handle_call_tool"),
+            ],
+            broker=True,
+            workspace_path=workspace,
+        )
+
+    return workspace_broker.serve("mech", workspace_broker.plugin_version(plugin_root), command)
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "mcp_server":
+        return _serve_mcp()
     if not argv:
         print("usage: mech_launcher.py {mcp_server|prewarm|<mech cli args...>}", file=sys.stderr)
         return 2
