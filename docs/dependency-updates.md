@@ -1,12 +1,19 @@
 # Dependency updates
 
+## 2026-12-10 update (sdk 1.67.0, codeql-action v4.39.6)
+
+sdk/tools `==1.66.0` -> `==1.67.0`, codeql-action v4.39.5 -> v4.39.6.
+Python lockfiles were regenerated without a broad transitive upgrade; the only
+common package moves are the exact sdk-check pins. The fixed OpenHands server-image cross-spawn Trivy deferral was retired.
+Full changelog review:
+[SDK v1.67.0 feature evaluation](research/sdk-v1.67.0-feature-evaluation.md).
+
 ## 2026-12-06 tooling update
 
-- Server-image publish remains blocked upstream. SDK 1.66.0 installs npm
-  12.2.2 in ACP Node (bundled tar 7.5.22) and locks
-  nodejs-wheel-binaries 24.19.0 (tar 7.5.16). Its code-server 4.145.0
-  pin is not replaced: the latest 4.146.0 Linux x64 archive still contains
-  tar 7.5.22, ws 8.21.0 alongside 8.23.0, and cross-spawn 7.0.6. The
+- Server-image publish remains blocked upstream. SDK 1.67.0 locks nodejs-wheel-binaries 24.19.0 (tar 7.5.16) and
+  advances code-server to 4.149.0. The verified Linux x64 archive fixes
+  cross-spawn (7.1.2), but its VS Code payload still contains tar 7.5.22
+  and ws 8.21.0. The
   current scan reports fixes at tar 7.5.24 for some advisories and 8.0.2
   for others, ws 8.23.0 on the 8.x line, and cross-spawn 7.1.1 on the 7.x
   line. The editor update does not clear the findings. Keep scan policy
@@ -36,7 +43,7 @@
   adopt containerd image export, Node lockfile parsing, and secret detection
   fixes through the binary update. Keep existing scanners, severities, and
   exception handling; the new crypto scanner is not enabled.
-- [OpenHands SDK and tools 1.66.0](https://github.com/OpenHands/software-agent-sdk/releases/tag/v1.66.0):
+- [OpenHands SDK and tools 1.67.0](https://github.com/OpenHands/software-agent-sdk/releases/tag/v1.67.0):
   adopt the pause and condensation fixes for SDK conversations, URL-safe
   Fernet derivation, and fail-closed settings reads in server builds. Existing
   encrypted tokens retain the same key bytes. Keep the configured models and
@@ -131,8 +138,8 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 | ezdxf | `==1.4.5` | PyPI | Exact pin — DXF annotation output is serializer-sensitive (byte-reproducible exports verified against this version); also arrives transitively via build123d. |
 | pydantic | `>=2` | PyPI | Floor pin — v2 API only (`model_validate`, `model_dump`). |
 | mcp | `>=1.29,<2` | PyPI | stdio server boundary; `<2` caps the breaking major. |
-| openhands-sdk | `==1.55.1` | PyPI | Exact pin — plugin API contract. |
-| openhands-tools | `==1.55.1` | PyPI | Exact pin — matches SDK. |
+| openhands-sdk | `==1.67.0` | PyPI | Exact pin — plugin API contract. |
+| openhands-tools | `==1.67.0` | PyPI | Exact pin — matches SDK. |
 
 ## Dev dependencies (dev group)
 
@@ -157,7 +164,7 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 
 | Tool | Pin | Where |
 | --- | --- | --- |
-| uv | `==0.13.1` | `[tool.uv] required-version` |
+| uv | `==0.13.13` | `[tool.uv] required-version` |
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 + 3.15 canary | pyproject `requires-python` |
 | zizmor | `1.31.1` (sha256-verified wheel pin, no longer a uvx pin) | `workflow-lint.yml` |
 | actionlint | `1.7.12` (sha256-verified release tarball) | `workflow-lint.yml` |
@@ -185,7 +192,7 @@ All `uses:` entries are pinned to a 40-char SHA with a `# vX.Y.Z` comment:
 | Item | Pin | Where |
 | --- | --- | --- |
 | debian base image | `13-slim` | `docker/mech-tools.Dockerfile` `FROM` |
-| uv | `0.13.0` | `docker/mech-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
+| uv | `0.13.13` | `docker/mech-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
 | Python in image | `3.14` | `uv python install`/`uv venv`/`python3.x` inside the Dockerfile |
 | librsvg2-bin | unpinned | `docker/mech-tools.Dockerfile` apt install (rasterizer for `mech_render`) |
 
