@@ -49,12 +49,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 if TYPE_CHECKING:
-    from plugins.mech.scripts import mech_release_image
+    from plugins.mech.scripts import mech_release_image, workspace_broker
 else:
     scripts_dir = str(Path(__file__).resolve().parent)
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
     import mech_release_image
+    import workspace_broker
 
 _MODULES = {
     "mcp_server": "mech.mcp_server",
@@ -109,11 +110,13 @@ def _homes() -> list[Path]:
     return homes
 
 
-def _candidates(plugin_root: Path) -> list[Path]:
+def _candidates(plugin_root: Path, *, prefer_checkout: bool = False) -> list[Path]:
     candidates: list[Path] = []
     env_src = os.environ.get("MECH_SRC")
     if env_src:
         candidates.append(Path(env_src))
+    if prefer_checkout:
+        candidates.append(plugin_root.parents[1] / "src")
     for home in _homes():
         cache = home / ".openhands" / "cache" / "extensions"
         try:
@@ -132,8 +135,13 @@ def _candidates(plugin_root: Path) -> list[Path]:
     return candidates
 
 
-def resolve_source(plugin_root: Path) -> Path | None:
-    for candidate in _candidates(plugin_root):
+def _checkout_layout(plugin_root: Path) -> bool:
+    repo = plugin_root.parents[1]
+    return (repo / ".git").exists() and (repo / "docker/mech-tools.Dockerfile").is_file()
+
+
+def resolve_source(plugin_root: Path, *, prefer_checkout: bool = False) -> Path | None:
+    for candidate in _candidates(plugin_root, prefer_checkout=prefer_checkout):
         try:
             if (candidate / "mech" / "__init__.py").is_file():
                 return candidate.resolve()
@@ -197,7 +205,7 @@ def _lock_entry_ref(lock_path: Path, key: str | None) -> ImagePin | None:
 def _image_from_lock(plugin_root: Path) -> ImagePin | None:
     plugin_json = plugin_root / ".plugin" / "plugin.json"
     repo = plugin_root.parents[1]
-    development = (repo / ".git").exists() and (repo / "docker/mech-tools.Dockerfile").is_file()
+    development = _checkout_layout(plugin_root)
     if plugin_json.is_file():
         try:
             release = (
@@ -439,7 +447,14 @@ def _container_user() -> str:
     return f"{os.getuid()}:{os.getgid()}"
 
 
-def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list[str]:
+def _docker_argv(
+    image: str,
+    source: Path | None,
+    inner_argv: list[str],
+    *,
+    broker: bool = False,
+    workspace_path: Path | None = None,
+) -> list[str]:
     workdir = os.environ.get("OPENHANDS_PROJECT_DIR") or os.getcwd()
     argv = [
         "docker",
@@ -455,12 +470,18 @@ def _docker_argv(image: str, source: Path | None, inner_argv: list[str]) -> list
         "no-new-privileges",
         "--user",
         _container_user(),
-        "-v",
-        f"{workdir}:{workdir}",
-        "-w",
-        workdir,
-        "-e",
-        f"OPENHANDS_PROJECT_DIR={workdir}",
+        *(
+            workspace_broker.workspace_args(workspace_path)
+            if broker
+            else [
+                "-v",
+                f"{workdir}:{workdir}",
+                "-w",
+                workdir,
+                "-e",
+                f"OPENHANDS_PROJECT_DIR={workdir}",
+            ]
+        ),
     ]
     if source is not None:
         argv += ["-v", f"{source}:{_CONTAINER_SRC}:ro", "-e", f"PYTHONPATH={_CONTAINER_SRC}"]
@@ -485,8 +506,34 @@ def _warn_or_die(message: str, module_args: list[str]) -> int:
     return 1
 
 
+def _serve_mcp() -> int:
+    plugin_root = Path(__file__).resolve().parents[1]
+    source = (
+        resolve_source(plugin_root, prefer_checkout=True) if _checkout_layout(plugin_root) else None
+    )
+
+    def command(workspace: Path | None) -> list[str]:
+        pin = _ensure_image(plugin_root)
+        image = pin["ref"]
+        assert isinstance(image, str)
+        return _docker_argv(
+            image,
+            None if pin.get("release_verified") else source,
+            [
+                "python",
+                *workspace_broker.worker_args(_MODULES["mcp_server"], "handle_call_tool"),
+            ],
+            broker=True,
+            workspace_path=workspace,
+        )
+
+    return workspace_broker.serve("mech", workspace_broker.plugin_version(plugin_root), command)
+
+
 def main() -> int:
     argv = sys.argv[1:]
+    if argv and argv[0] == "mcp_server":
+        return _serve_mcp()
     if not argv:
         print("usage: mech_launcher.py {mcp_server|prewarm|<mech cli args...>}", file=sys.stderr)
         return 2
