@@ -581,3 +581,17 @@ When sweeping dependencies to latest releases:
   Full shared changelog review:
   [SDK v1.73.1 feature evaluation](research/sdk-v1.73.1-feature-evaluation.md).
   No repo-specific external tool pin changed in this sweep.
+
+2026-12-18 publish-gate follow-up: the refreshed Trivy DB reports
+CVE-2026-97044/97047/97048/97049/97050/97053 in the upstream agent-server
+image's bundled rootlesskit, docker-buildx, and docker-compose binaries
+(golang.org/x/net before 0.64.0 and Go stdlib before 1.27.5). These binaries
+are upstream release payloads that this repository does not build, so the IDs
+are waived to 2027-03-18 and re-verified on the next SDK/server-image bump.
+
+2026-12-18 publish-cache hardening: the tools-image publish build now passes a
+per-run `SECURITY_UPDATE_CACHE_BUSTER` build argument and the Dockerfile uses it
+in the final apt security-refresh layer. This preserves cache reuse for heavy
+toolchain/dependency layers while preventing a stale cached apt layer from
+hiding security fixes that were published after the pinned base digest. Local
+builds keep the deterministic `local` default.
