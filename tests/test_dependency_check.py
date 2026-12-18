@@ -67,7 +67,7 @@ def test_lock_versions_cover_direct_deps():
 
 
 def test_uv_pin_parsed():
-    assert uv_version_pin(ROOT) == "==0.13.13"
+    assert uv_version_pin(ROOT) == "==0.14.0"
 
 
 def test_workflow_files_have_expected_suffixes():
@@ -77,7 +77,7 @@ def test_workflow_files_have_expected_suffixes():
 
 def test_docker_arg_pins_parsed():
     args = docker_arg_pins(ROOT)
-    assert args["UV_VERSION"] == "0.13.13"
+    assert args["UV_VERSION"] == "0.14.0"
 
 
 def test_docker_arg_matches_uv_pin():
@@ -466,3 +466,16 @@ def test_check_sdk_lock_resolution_flags_step_removable(tmp_path: Path):
     resolved = by_name["sdk-lock-resolution"]
     assert resolved.outdated
     assert "reduced or dropped" in resolved.note
+
+
+def test_default_run_uv_reads_update_lines_from_stderr(tmp_path: Path) -> None:
+    fake_uv = tmp_path / "fake-uv"
+    fake_uv.write_text(
+        "#!/bin/sh\necho 'Update transitive-dep v1.0.0 -> v1.1.0' >&2\n",
+        encoding="utf-8",
+    )
+    fake_uv.chmod(0o755)
+    output = check_dependency_updates_module._default_run_uv(  # pyright: ignore[reportPrivateUsage]
+        [str(fake_uv)], tmp_path
+    )
+    assert "Update transitive-dep v1.0.0 -> v1.1.0" in output

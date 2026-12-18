@@ -1,5 +1,19 @@
 # Dependency updates
 
+## 2026-12-18 update (sdk 1.73.1, uv 0.14.0, codeql-action v4.39.7)
+
+sdk/tools `==1.67.0` -> `==1.73.1`, uv `==0.13.13` -> `==0.14.0`,
+pytest-xdist `3.8.0` -> `3.9.0`, ruff `0.17.6` -> `0.17.8`, and
+codeql-action v4.39.6 -> v4.39.7. Python lockfiles were regenerated with
+uv 0.14.0, including checker-visible transitive maintenance updates. The
+dependency checker now parses uv dry-run update lines from stderr as well as
+stdout because uv 0.14.0 emits those lines on stderr; this keeps the
+transitive-drift surface exhaustive.
+Full shared changelog review:
+[SDK v1.73.1 feature evaluation](research/sdk-v1.73.1-feature-evaluation.md).
+
+No repo-specific external tool pin changed in this round beyond the shared uv/Dockerfile pin movement.
+
 ## 2026-12-10 update (sdk 1.67.0, codeql-action v4.39.6)
 
 sdk/tools `==1.66.0` -> `==1.67.0`, codeql-action v4.39.5 -> v4.39.6.
@@ -138,8 +152,8 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 | ezdxf | `==1.4.5` | PyPI | Exact pin — DXF annotation output is serializer-sensitive (byte-reproducible exports verified against this version); also arrives transitively via build123d. |
 | pydantic | `>=2` | PyPI | Floor pin — v2 API only (`model_validate`, `model_dump`). |
 | mcp | `>=1.29,<2` | PyPI | stdio server boundary; `<2` caps the breaking major. |
-| openhands-sdk | `==1.67.0` | PyPI | Exact pin — plugin API contract. |
-| openhands-tools | `==1.67.0` | PyPI | Exact pin — matches SDK. |
+| openhands-sdk | `==1.73.1` | PyPI | Exact pin — plugin API contract. |
+| openhands-tools | `==1.73.1` | PyPI | Exact pin — matches SDK. |
 
 ## Dev dependencies (dev group)
 
@@ -164,7 +178,7 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 
 | Tool | Pin | Where |
 | --- | --- | --- |
-| uv | `==0.13.13` | `[tool.uv] required-version` |
+| uv | `==0.14.0` | `[tool.uv] required-version` |
 | Python | `>=3.12`, CI matrix 3.12/3.13/3.14 + 3.15 canary | pyproject `requires-python` |
 | zizmor | `1.31.1` (sha256-verified wheel pin, no longer a uvx pin) | `workflow-lint.yml` |
 | actionlint | `1.7.12` (sha256-verified release tarball) | `workflow-lint.yml` |
@@ -192,7 +206,7 @@ All `uses:` entries are pinned to a 40-char SHA with a `# vX.Y.Z` comment:
 | Item | Pin | Where |
 | --- | --- | --- |
 | debian base image | `13-slim` | `docker/mech-tools.Dockerfile` `FROM` |
-| uv | `0.13.13` | `docker/mech-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
+| uv | `0.14.0` | `docker/mech-tools.Dockerfile` `ARG UV_VERSION` (must equal `[tool.uv] required-version`) |
 | Python in image | `3.14` | `uv python install`/`uv venv`/`python3.x` inside the Dockerfile |
 | librsvg2-bin | unpinned | `docker/mech-tools.Dockerfile` apt install (rasterizer for `mech_render`) |
 
