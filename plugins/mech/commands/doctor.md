@@ -1,5 +1,5 @@
 ---
-description: Diagnose the mech CAD runtime (build123d/OCP, exporters).
+description: Diagnose the mech CAD runtime (build123d/Open CASCADE, exporters).
 allowed-tools:
   - terminal
 ---
