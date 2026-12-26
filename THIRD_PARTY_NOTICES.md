@@ -24,6 +24,17 @@ The `mech-tools` image bundles the following third-party components:
 | uv (binary, copied from `ghcr.io/astral-sh/uv`) | Apache-2.0 OR MIT | Python environment and interpreter provisioning |
 | Debian base image (`debian:13-slim`) | various (per-package copyrights in `/usr/share/doc/`) | base image + system libraries for OCP (mesa, X11, freetype) |
 
+## Server-image dependency repatching
+
+The publish workflow repackages the SDK-built server image with these
+sha256-verified artifacts:
+
+| Component | Version/source | License |
+| --- | --- | --- |
+| code-server | 4.151.0 Linux amd64/arm64 release archives, sha256-verified by the workflow replacement (`CODE_SERVER_*` pins) | MIT |
+| tar | 7.5.24 npm tarball, sha256-verified and copied in place over npm-vendored copies (`TAR_VERSION`/`TAR_SHA256`) | BlueOak-1.0.0 |
+| http-cache-semantics | 4.3.0 npm tarball, sha256-verified and copied in place (`HTTP_CACHE_SEMANTICS_VERSION`/`HTTP_CACHE_SEMANTICS_SHA256`) | BSD-2-Clause |
+
 ## Development tools
 
 | Tool | License |

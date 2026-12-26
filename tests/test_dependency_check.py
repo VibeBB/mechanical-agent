@@ -16,6 +16,8 @@ from scripts.check_dependency_updates import (
     DependencyStatus,
     _github_latest_tag,  # pyright: ignore[reportPrivateUsage]
     apply_deferrals,
+    check_bundled_npm_packages,
+    check_code_server_pin,
     check_docker_args,
     check_git_clones,
     check_python_versions,
@@ -455,6 +457,7 @@ def test_check_sdk_lock_resolution_flags_step_removable(tmp_path: Path):
             "dnspython": "2.9.0",
             "virtualenv": "21.14.9",
             "filelock": "4.2.1",
+            "docutils": "0.23.1",
         }.items()
     )
 
@@ -466,6 +469,49 @@ def test_check_sdk_lock_resolution_flags_step_removable(tmp_path: Path):
     resolved = by_name["sdk-lock-resolution"]
     assert resolved.outdated
     assert "reduced or dropped" in resolved.note
+
+
+def test_check_bundled_npm_packages_tracks_compatible_major(tmp_path: Path) -> None:
+    docker = tmp_path / "docker"
+    docker.mkdir()
+    (docker / "mech-server-strip.Dockerfile").write_text(
+        "ARG TAR_VERSION=7.5.23\nARG HTTP_CACHE_SEMANTICS_VERSION=4.2.0\n",
+        encoding="utf-8",
+    )
+
+    def fetch_json(url: str) -> Any:
+        versions: dict[str, dict[str, dict[str, Any]]] = {
+            "tar": {"7.5.23": {}, "7.5.24": {}, "8.0.2": {}},
+            "http-cache-semantics": {"4.2.0": {}, "4.3.0": {}, "5.0.0": {}},
+        }
+        return {"versions": versions[url.rsplit("/", 1)[1]]}
+
+    statuses = check_bundled_npm_packages(tmp_path, fetch_json=fetch_json)
+    assert [
+        (status.name, status.current, status.latest, status.outdated) for status in statuses
+    ] == [
+        ("npm-vendored tar", "7.5.23", "7.5.24", True),
+        ("npm-vendored http-cache-semantics", "4.2.0", "4.3.0", True),
+    ]
+
+
+def test_check_code_server_pin_reads_workflow_replacement(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "publish-mech-images.yml").write_text(
+        "          replacements = {\n"
+        "              'ARG CODE_SERVER_VERSION=\"4.149.0\"': "
+        "'ARG CODE_SERVER_VERSION=\"4.150.0\"',\n"
+        "          }\n",
+        encoding="utf-8",
+    )
+    statuses = check_code_server_pin(
+        tmp_path,
+        list_remote_tags=lambda url: ["v4.149.0", "v4.151.0"],
+    )
+    assert [(status.current, status.latest, status.outdated) for status in statuses] == [
+        ("4.150.0", "4.151.0", True)
+    ]
 
 
 def test_default_run_uv_reads_update_lines_from_stderr(tmp_path: Path) -> None:
