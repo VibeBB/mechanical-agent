@@ -204,11 +204,11 @@ def export_design(
     )
     record(manifest_path, "manifest", None)
 
-    ocp_version = "unknown"
+    nanocct_version = "unknown"
     try:
-        import OCP  # type: ignore[import-not-found]
+        import nanocct  # type: ignore[import-not-found]
 
-        ocp_version = getattr(OCP, "__version__", "unknown")
+        nanocct_version = getattr(nanocct, "__version__", "unknown")
     except ImportError:
         pass
 
@@ -221,7 +221,7 @@ def export_design(
         "tools": {
             "python": platform.python_version(),
             "build123d": getattr(b, "__version__", "unknown"),
-            "ocp": ocp_version,
+            "nanocct": nanocct_version,
         },
     }
     provenance_path = out_dir / "provenance.json"

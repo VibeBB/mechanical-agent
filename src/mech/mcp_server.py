@@ -292,7 +292,7 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 _DESCRIPTIONS = {
-    "mech_doctor": "Probe the CAD environment (build123d/OCP, exporters); JSON verdict.",
+    "mech_doctor": "Probe the CAD environment (build123d/Open CASCADE, exporters); JSON verdict.",
     "mech_standards": "List built-in materials, process limits, ISO threads, bearing seats.",
     "mech_validate_brief": "Validate a design brief JSON; returns parsed summary or issues.",
     "mech_intake": "Check an intake document against a brief (R*/A*/Q* coverage).",

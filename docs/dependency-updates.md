@@ -1,5 +1,10 @@
 # Dependency updates
 
+## 2026-12-26 update (mcp 2.4.1, harden-runner v2.24.1)
+
+mcp `2.3.0` -> `2.4.1`, harden-runner `v2.24.0` -> `v2.24.1`, and Python lockfiles were regenerated with uv 0.14.0, including checker-visible transitive maintenance updates. Heavyweight external artifacts were downloaded and hash-verified before pinning. The dependency checker reports zero non-deferred outdated rows after the sweep. Full changelog review: [dependency sweep 2026-12-26](research/dependency-sweep-2026-12-26.md).
+Repo-specific updates: build123d `0.14.0` -> `0.15.0`.
+
 ## 2026-12-18 update (sdk 1.73.1, uv 0.14.0, codeql-action v4.39.7)
 
 sdk/tools `==1.67.0` -> `==1.73.1`, uv `==0.13.13` -> `==0.14.0`,
@@ -148,10 +153,10 @@ ezdxf `==1.4.4` -> `==1.4.5`.
 
 | Package | Pin | Source | Decision |
 | --- | --- | --- | --- |
-| build123d | `==0.13.0` | PyPI | Exact pin — CAD kernel behavior is release-sensitive (mesh/boolean edge cases verified against this version). Bundles OCP (OCCT 7.9) and ezdxf. Requires the `pillow>=12.3.0,<13` `override-dependencies` entry (see "Overrides"). |
+| build123d | `==0.15.0` | PyPI | Exact pin — CAD kernel behavior is release-sensitive (mesh/boolean edge cases verified against this version). Uses nanocct/OCCT through build123d and ezdxf. Requires the `pillow>=12.3.0,<13` `override-dependencies` entry (see "Overrides"). |
 | ezdxf | `==1.4.5` | PyPI | Exact pin — DXF annotation output is serializer-sensitive (byte-reproducible exports verified against this version); also arrives transitively via build123d. |
 | pydantic | `>=2` | PyPI | Floor pin — v2 API only (`model_validate`, `model_dump`). |
-| mcp | `>=1.29,<2` | PyPI | stdio server boundary; `<2` caps the breaking major. |
+| mcp | `>=2` | PyPI | stdio server boundary; v2 runtime adopted in the 2026-11-14 sweep. |
 | openhands-sdk | `==1.73.1` | PyPI | Exact pin — plugin API contract. |
 | openhands-tools | `==1.73.1` | PyPI | Exact pin — matches SDK. |
 

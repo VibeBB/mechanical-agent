@@ -32,7 +32,7 @@ def _probe_module(name: str, attr: str | None = None) -> DoctorCheck:
 
 
 def _probe_kernel() -> DoctorCheck:
-    """Create a small boolean with the OCP kernel."""
+    """Create a small boolean with the Open CASCADE kernel."""
     try:
         build123d = importlib.import_module("build123d")
         solid = build123d.Box(1, 1, 1) - build123d.Cylinder(0.2, 2)

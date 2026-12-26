@@ -6,7 +6,7 @@ Conversational mechanical design for OpenHands: a parent agent delegates to
 artifacts (STEP/STL/3MF/DXF).
 
 - `/mech:design` — full intake → author → review workflow
-- `/mech:doctor` — CAD runtime diagnostics (build123d/OCP)
+- `/mech:doctor` — CAD runtime diagnostics (build123d/Open CASCADE)
 - `/mech:gates` — re-run all deterministic gates
 - `/mech:export` — regenerate artifacts only
 

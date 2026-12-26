@@ -1,7 +1,7 @@
 """Shared generator types and a lazy build123d import.
 
 build123d is only needed on the authoring path; importing it lazily keeps the
-schema modules (brief/intake) importable without the OCP kernel installed.
+schema modules (brief/intake) importable without the Open CASCADE kernel installed.
 """
 
 from __future__ import annotations

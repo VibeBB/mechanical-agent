@@ -6,7 +6,7 @@ license = "BSD-3-Clause"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2",
-    "build123d==0.14.0",
+    "build123d==0.15.0",
     "ezdxf==1.4.5",
     "jsonschema>=4",
     "mcp>=2",
