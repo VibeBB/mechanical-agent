@@ -13,18 +13,25 @@ parent and symlink paths. The Docker worker binds only that workspace.
 This binding is not authenticated per conversation: the model can name any
 registered workspace. Do not register workspaces that this agent must not access.
 
-## 2026-12-06 bundled Node dependency deferrals
+## 2026-12-26 bundled Node dependency re-evaluation
 
-The exact audited IDs in the bundled Node block of `.trivyignore`
-expire **2026-12-20**. The affected packages are tar 7.5.16 and 7.5.22 and ws 8.21.0. code-server 4.149.0 carries cross-spawn 7.1.2, so the former cross-spawn deferral is retired.
-Source: OpenHands SDK 1.73.1 server image: tar in nodejs-wheel-binaries 24.19.0 and code-server 4.149.0; ws in code-server. SDK 1.73.1 also enforces replacement floors for the editor's Node (24.22.3) and undici (7.30.1).
+The server build now replaces SDK v1.73.1's default code-server 4.149.0 with
+sha256-verified code-server 4.151.0. Its VS Code payload carries ws 8.23.1,
+tar 7.5.24, undici 7.30.5, and Node 24.22.3; the outer code-server payload
+carries ws 8.23.0. This clears the vulnerable ws copy and the tar advisory
+fixed in the 7.x line. Source: OpenHands SDK 1.73.1 server image plus the
+workflow replacement in `publish-mech-images.yml`.
 
-The tar fixes require 7.5.24, 8.0.0, or 8.0.2 depending on the ID.
-Forcing tar 8 into npm is incompatible. The ws fixed line is 8.23.0; code-server 4.149.0 still includes an affected ws copy in its VS Code payload.
-Track https://github.com/OpenHands/software-agent-sdk/releases and https://github.com/coder/code-server/releases.
-Re-scan on an upstream release or by the expiration date, whichever
-comes first, and remove these entries once a compatible bundle clears
-the findings. This does not change npm internals or the remaining gate.
+The npm copies in the SDK-built server image are additionally patched in
+place to tar 7.5.24 and http-cache-semantics 4.3.0 from sha256-verified
+registry tarballs in the repackage layer. tar 7.5.24 is the latest compatible
+7.x release. tar 8 is not an in-place replacement for npm because it removes
+the callback and Node-stream APIs that npm and pacote still use, so the
+v8-only tar advisories remain upstream-owned and expire **2027-01-23**.
+Re-scan on an upstream npm/Node migration or by the expiration date,
+whichever comes first. The docutils SDK lock floor is re-resolved to 0.23.1
+or newer before the server build, and the http-cache-semantics patch is a
+direct cache-correctness fix needing no waiver.
 
 ## SBOM attestations
 

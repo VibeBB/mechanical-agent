@@ -101,3 +101,26 @@ the affected sweep keyword transitions, bare-number point forms, positional
 The full pytest suite and the doctor boolean probe passed on 0.15.0. The
 new topology/`Shape` behavior is adopted implicitly; no additional product
 feature is exposed because the brief/generator contract is unchanged.
+
+
+## Follow-up server-image dependency evaluation: code-server, npm bundles, and docutils
+
+code-server 4.150.x and 4.151.0 release notes were reviewed after the
+December 20 waiver expired. The behavior changes are editor authentication,
+proxy, and UI maintenance rather than server launch contract changes, so no
+product feature is adopted. code-server 4.151.0 is adopted because its
+archives carry Node 24.22.3, undici 7.30.5, tar 7.5.24, and fixed ws copies;
+both Linux archive hashes were verified before adding the workflow
+replacement pins.
+
+The npm/pacote tree still uses tar's callback and Node-stream APIs, which
+tar 8 removes, so tar 8 cannot be forced into npm without breaking the
+package manager. tar 7.5.24 is the latest compatible 7.x release and clears
+the one advisory fixed on that line; the remaining v8-only advisories stay
+time-boxed upstream waivers. http-cache-semantics 4.3.0 is adopted as the
+current compatible cache-correctness fix. Both registry tarballs are
+sha256-verified before the vendored trees are replaced in place. The SDK
+uv.lock re-resolution now also covers docutils; a test resolution of SDK
+v1.73.1 reached docutils 0.23.2. The dependency checker tracks the npm
+repatch pins, the workflow code-server replacement pin, and the docutils
+floor.

@@ -53,6 +53,7 @@ DEPENDENCY_SURFACES = (
     "apt",
     "git-clone",
     "sdk-lock",
+    "bundled",
 )
 
 FetchJson = Callable[[str], Any]
@@ -842,6 +843,7 @@ _SDK_LOCK_FLOORS = {
     "dnspython": (2, 9, 0),
     "virtualenv": (21, 14, 9),
     "filelock": (4, 2, 1),
+    "docutils": (0, 23, 1),
 }
 _SDK_PIN = re.compile(r"openhands-sdk==([0-9]+\.[0-9]+\.[0-9]+)")
 
@@ -855,6 +857,102 @@ def _default_fetch_text(url: str) -> str:
 def _lock_version(lock_text: str, pkg: str) -> str:
     match = re.search(rf'name = "{re.escape(pkg)}"\s*\nversion = "([^"]+)"', lock_text)
     return match.group(1) if match else ""
+
+
+_TAR_ARG = re.compile(r"^ARG\s+TAR_VERSION=(\S+)", re.M)
+_HTTP_CACHE_SEMANTICS_ARG = re.compile(r"^ARG\s+HTTP_CACHE_SEMANTICS_VERSION=(\S+)", re.M)
+_CODE_SERVER_REPLACEMENT = re.compile(
+    r"'ARG CODE_SERVER_VERSION=\"[0-9.]+\"':\s*'ARG CODE_SERVER_VERSION=\"([0-9.]+)\"'"
+)
+
+
+def _latest_in_major(packument: object, major: str) -> str:
+    if not isinstance(packument, dict):
+        return ""
+    versions_obj = cast("dict[str, Any]", packument).get("versions", {})
+    if not isinstance(versions_obj, dict):
+        return ""
+    version_map = cast("dict[str, Any]", versions_obj)
+    versions = [
+        version
+        for version in version_map
+        if version.startswith(f"{major}.") and all(part.isdigit() for part in version.split("."))
+    ]
+    versions.sort(key=lambda version: [int(part) for part in version.split(".")])
+    return versions[-1] if versions else ""
+
+
+def _check_bundled_npm_package(
+    repo_root: Path,
+    name: str,
+    version_pattern: re.Pattern[str],
+    fetch_json: FetchJson,
+) -> list[DependencyStatus]:
+    pin = ""
+    source = "docker/"
+    for dockerfile in sorted((repo_root / "docker").glob("*.Dockerfile")):
+        match = version_pattern.search(dockerfile.read_text(encoding="utf-8"))
+        if match is not None:
+            pin = match.group(1)
+            source = str(dockerfile.relative_to(repo_root))
+            break
+    if not pin:
+        return []
+    latest = ""
+    try:
+        latest = _latest_in_major(
+            fetch_json(f"https://registry.npmjs.org/{name}"), pin.split(".")[0]
+        )
+    except (OSError, ValueError, AttributeError):
+        latest = ""
+    return [
+        DependencyStatus(
+            "bundled",
+            f"npm-vendored {name}",
+            pin,
+            latest or "?",
+            source,
+            bool(latest) and _pkg_version_tuple(latest) > _pkg_version_tuple(pin),
+            "" if latest else "fetch failed",
+            fetch_failed=not latest,
+        )
+    ]
+
+
+def check_bundled_npm_packages(
+    repo_root: Path, *, fetch_json: FetchJson = _default_fetch_json
+) -> list[DependencyStatus]:
+    return [
+        *_check_bundled_npm_package(repo_root, "tar", _TAR_ARG, fetch_json),
+        *_check_bundled_npm_package(
+            repo_root, "http-cache-semantics", _HTTP_CACHE_SEMANTICS_ARG, fetch_json
+        ),
+    ]
+
+
+def check_code_server_pin(
+    repo_root: Path, *, list_remote_tags: ListRemoteTags = _default_list_remote_tags
+) -> list[DependencyStatus]:
+    workflow = repo_root / ".github" / "workflows" / "publish-mech-images.yml"
+    if not workflow.is_file():
+        return []
+    match = _CODE_SERVER_REPLACEMENT.search(workflow.read_text(encoding="utf-8"))
+    if match is None:
+        return []
+    current = match.group(1)
+    latest = _github_latest_tag("coder/code-server", list_remote_tags).removeprefix("v")
+    return [
+        DependencyStatus(
+            "bundled",
+            "code-server (server image)",
+            current,
+            latest or "?",
+            "publish-mech-images.yml replacement",
+            bool(latest) and _pkg_version_tuple(latest) > _pkg_version_tuple(current),
+            "" if latest else "fetch failed",
+            fetch_failed=not latest,
+        )
+    ]
 
 
 def check_sdk_lock_resolution(
@@ -1029,6 +1127,8 @@ def check_dependency_updates(
         *check_python_versions(repo_root, list_remote_tags=cached_tags),
         *apt_statuses,
         *check_sdk_lock_resolution(repo_root),
+        *check_bundled_npm_packages(repo_root, fetch_json=fetch_json),
+        *check_code_server_pin(repo_root, list_remote_tags=cached_tags),
     ]
 
 
@@ -1046,6 +1146,7 @@ def render_markdown(statuses: list[DependencyStatus]) -> str:
         "apt": "apt packages",
         "git-clone": "Workflow git clones",
         "sdk-lock": "SDK uv.lock (agent-server)",
+        "bundled": "Bundled payloads (vendored in upstream artifacts)",
     }
     lines = ["# Dependency update check report", ""]
     for surface, label in labels.items():
