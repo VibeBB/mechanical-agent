@@ -123,3 +123,7 @@ RUN if ! getent group mech >/dev/null; then groupadd mech; fi \
        fi \
     && mkdir -p /home/mech/.cache \
     && chown -R mech:mech /home/mech
+
+# CIS Docker DS-0026: the image is a batch CLI, not a long-running service —
+# mark the absence of a probe explicitly instead of leaving it undefined.
+HEALTHCHECK NONE
