@@ -614,9 +614,24 @@ def annotate_dxf(
         # Offset each tag diagonally toward the part's open interior so corner
         # callouts stay clear of both the hole rim and the outer enclosure wall.
         gap = r + height * 0.65
-        tx = (cx + gap) if cx < part_cx else (cx - gap - tag_w)
-        ty = (cy + gap * 0.6) if cy < part_cy else (cy - gap * 0.6 - height)
-        insert = (tx, ty)
+        dx_primary = gap if cx < part_cx else -(gap + tag_w)
+        dx_alt = -(gap + tag_w) if cx < part_cx else gap
+        dy_primary = gap * 0.6 if cy < part_cy else -(gap * 0.6 + height)
+        dy_alt = -(gap * 0.6 + height) if cy < part_cy else gap * 0.6
+        candidates = (
+            (cx + dx_primary, cy + dy_primary),
+            (cx + dx_primary, cy + dy_alt),
+            (cx + dx_alt, cy + dy_primary),
+            (cx + dx_alt, cy + dy_alt),
+            (cx + dx_primary, cy + dy_primary + height * 1.5),
+            (cx + dx_primary, cy + dy_alt - height * 1.5),
+        )
+        insert = candidates[0]
+        for candidate in candidates:
+            box = _text_extent(tag, candidate, height)
+            if not any(_rects_overlap(box, region) for region in blocked):
+                insert = candidate
+                break
         _text(msp, tag, insert, height, "DIMS")
         # The blocked region is padded so a diameter label never lands
         # flush against a tag — touching text reads as one word on paper.
